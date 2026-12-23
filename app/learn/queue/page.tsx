@@ -270,7 +270,7 @@ export default function QueueVisualization() {
           <span className="text-white font-medium">Queue FIFO Pipeline</span>
         </div>
         <div className="flex items-center space-x-4 text-slate-500">
-          <span>MODE: <strong className="text-cyan-300 font-normal">{selectedQueue}</strong></span>
+          <span>MODE: <strong className="text-cyan-300 font-normal">{selectedDataStructure}</strong></span>
           <span className="hidden sm:inline">&bull;</span>
           <span>SIZE: <strong className="text-white font-normal">{queue.length}</strong></span>
         </div>
@@ -490,6 +490,7 @@ export default function QueueVisualization() {
                 )}
             </motion.div>
             <Toaster position="bottom-right" />
+        </div>
         </div>
     );
 }

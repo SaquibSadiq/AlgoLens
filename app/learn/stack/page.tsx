@@ -271,7 +271,7 @@ export default function StackVisualization() {
           <span className="text-white font-medium">Stack LIFO Register</span>
         </div>
         <div className="flex items-center space-x-4 text-slate-500">
-          <span>MODE: <strong className="text-cyan-300 font-normal">{selectedStack}</strong></span>
+          <span>MODE: <strong className="text-cyan-300 font-normal">{selectedDataStructure}</strong></span>
           <span className="hidden sm:inline">&bull;</span>
           <span>SIZE: <strong className="text-white font-normal">{stack.length}</strong></span>
         </div>
@@ -478,6 +478,7 @@ export default function StackVisualization() {
                 )}
             </motion.div>
             <Toaster position="bottom-right" />
+        </div>
         </div>
     );
 }

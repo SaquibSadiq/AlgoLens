@@ -197,7 +197,7 @@ export default function LinkedListVisualization() {
           <span className="text-white font-medium">Linked List Pointer Chains</span>
         </div>
         <div className="flex items-center space-x-4 text-slate-500">
-          <span>TYPE: <strong className="text-cyan-300 font-normal">{selectedLinkedList}</strong></span>
+          <span>TYPE: <strong className="text-cyan-300 font-normal">{selectedDataStructure}</strong></span>
         </div>
       </header>
       <div className="flex flex-col lg:flex-row flex-1">
@@ -401,6 +401,7 @@ export default function LinkedListVisualization() {
                 )}
             </motion.div>
             <Toaster position="bottom-right" />
+        </div>
         </div>
     );
 }
