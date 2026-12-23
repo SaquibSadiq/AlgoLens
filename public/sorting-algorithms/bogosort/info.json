@@ -1,0 +1,12 @@
+{
+    "advantages": [
+        "Extremely simple to understand and implement.",
+        "Can be useful for educational purposes to illustrate the concept of sorting.",
+        "No additional memory is required as it sorts in place."
+    ],
+    "disadvantages": [
+        "Highly inefficient with an average and worst-case time complexity of O(n!) due to its random nature.",
+        "Not practical for any real-world use; only works for very small datasets.",
+        "Relies on randomization, leading to unpredictable performance."
+    ]
+}
