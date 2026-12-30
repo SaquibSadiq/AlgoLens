@@ -5,6 +5,8 @@ import { motion } from "framer-motion";
 import hljs from "highlight.js";
 import "highlight.js/styles/github-dark.css";
 import { Toaster, toast } from "sonner";
+import NeumorphicNav from "@/components/neumorphic-nav";
+import { fluidSpring, snappyFluidSpring } from "@/lib/fluid-physics";
 
 ///////////////////////////////initialize colors for buckets/////////////////////////////////////
 const bucketColors = [
@@ -132,6 +134,14 @@ export default function SortingAlgorithms() {
   useEffect(() => {
     speedRef.current = speed;
   }, [speed]);
+
+  // Cleanup on unmount to stop active loops
+  useEffect(() => {
+    return () => {
+      isStoppedRef.current = true;
+      setSorting(false);
+    };
+  }, []);
 
   ////////////////load the website with all the data required/////////////////
   useEffect(() => {
@@ -275,20 +285,54 @@ export default function SortingAlgorithms() {
     setSelectedLanguage(e.target.value);
   };
 
-  const handleArrayInput = () => {
-    const numbers = arrayInput
+  const handleArrayInput = (): number[] => {
+    let numbers = arrayInput
       .split(/\s+/)
-      .filter(num => num) // Remove empty strings
-      .map(num => parseFloat(num.trim())); // Parse decimal and negative numbers
-    
+      .map((num) => parseFloat(num.trim()))
+      .filter((num) => !isNaN(num));
+
+    if (numbers.length === 0) {
+      numbers = [50, 20, 80, 10, 30];
+      setArrayInput("50 20 80 10 30");
+      toast.info("Using default array: [50, 20, 80, 10, 30]");
+    } else if (numbers.length > 25) {
+      numbers = numbers.slice(0, 25);
+      toast.info("Array capped to 25 elements for display stability");
+    }
+
     setArray(numbers);
-    setOriginalArray(numbers); // Store original array
+    setOriginalArray(numbers);
     setSorting(false);
     setSortedIndex([]);
     setCurrentPair(null);
+    return numbers;
   };
   
   const handleVisualizeSorting = () => {
+    const isPowerOfTwo = (x: number) => x > 0 && (x & (x - 1)) === 0;
+    const numbers = handleArrayInput();
+
+    if (selectedAlgorithm === "Bitonic Sort" && !isPowerOfTwo(numbers.length)) {
+      toast.error("Bitonic Sort requires array size to be a power of 2 (e.g. 4, 8, 16)");
+      return;
+    }
+
+    if (["Bucket Sort", "Radix Sort", "Counting Sort"].includes(selectedAlgorithm)) {
+      if (numbers.some((n) => n < 0)) {
+        toast.error(`${selectedAlgorithm} does not support negative numbers`);
+        return;
+      }
+    }
+
+    if (["Counting Sort", "Bingo Sort", "Pigeonhole Sort"].includes(selectedAlgorithm)) {
+      const max = Math.max(...numbers);
+      const min = Math.min(...numbers);
+      if (max - min > 300) {
+        toast.error(`${selectedAlgorithm} range cannot exceed 300 for browser memory safety`);
+        return;
+      }
+    }
+
     setIterationCount(0);
     setBubbleSortIndex({ i: 0, j: 0 });
     setInsertionSortIndex({ i: 1, j: 0 });
@@ -323,7 +367,6 @@ export default function SortingAlgorithms() {
       phase: "shuffling",
     });
 
-    handleArrayInput(); 
     setSorting(true);
     isStoppedRef.current = false;
     isPausedRef.current = false; 
@@ -1466,8 +1509,10 @@ export default function SortingAlgorithms() {
 
     setSpeed(0); // Set speed to zero for instant visualization of each shuffle
 
-    // Shuffle until the array is sorted
-    while (currentPhase === "shuffling" && !isSorted(arr)) {
+    // Shuffle until the array is sorted (capped at 500 attempts for thread safety)
+    let bogoAttempts = 0;
+    while (currentPhase === "shuffling" && !isSorted(arr) && bogoAttempts < 500) {
+      bogoAttempts++;
       shuffleArray(arr);
       setArray([...arr]); // Update the array for visualization
       setIterationCount((prev) => prev + 1);
@@ -1478,6 +1523,12 @@ export default function SortingAlgorithms() {
         setBogoSortState({ arr, phase: "shuffling" });
         return;
       }
+    }
+
+    if (bogoAttempts >= 500 && !isSorted(arr)) {
+      toast.error("Bogo Sort exceeded 500 shuffle attempts. Stopped for browser safety.");
+      stopSorting();
+      return;
     }
 
     // Once sorted, mark all elements as sorted
@@ -1493,325 +1544,371 @@ export default function SortingAlgorithms() {
     new Promise((resolve) => setTimeout(resolve, ms));
 
   return (
-    <div className="flex flex-col lg:flex-row min-h-screen bg-[#121212] text-[#E0E0E0]">
-      {/* Left Pane: Fixed Size */}
-      <motion.div
-        className="lg:w-1/4 w-full p-6 bg-[#1F1F1F] shadow-lg border-b lg:border-b-0 lg:border-r border-gray-700 lg:sticky lg:top-0 lg:h-screen"
-        initial={{ opacity: 0, scale: 0.8 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.8, ease: "easeOut" }} // Changed easing and adjusted duration
-      >
-        <h2 className="text-2xl font-bold mb-6 text-[#F5F5F5]">
-          Sorting Algorithms
-        </h2>
+    <div className="min-h-screen bg-[var(--neu-bg)] text-foreground flex flex-col">
+      <NeumorphicNav
+        currentTitle="Sorting Visualizer"
+        category="Algorithms"
+        backHref="/get-started"
+      />
 
-        <div className="space-y-6">
-          {/* Algorithm Selection */}
-          <div>
-            <label className="block mb-2 text-sm text-[#F5F5F5]">
-              Select Sorting Algorithm:
-            </label>
-            <select
-              className="w-full p-2 bg-[#121212] border border-[#383838] text-white rounded-md"
-              value={selectedAlgorithm}
-              onChange={(e) => {
-                const selectedValue = e.target.value;
-                setSelectedAlgorithm(selectedValue);
-                if (selectedValue === "Bogo Sort") setSpeed(0); // Instant for Bogo Sort
-              }}
-            >
-              {sortingOptions.map((algorithm) => (
-                <option key={algorithm} value={algorithm}>
-                  {algorithm}
-                </option>
-              ))}
-            </select>
+      <div className="flex-1 flex flex-col lg:flex-row p-3 sm:p-6 gap-6 max-w-7xl mx-auto w-full">
+        {/* Left Pane: Controls */}
+        <motion.div
+          className="lg:w-80 w-full p-4 sm:p-6 neu-card rounded-2xl space-y-6 flex-shrink-0 h-fit"
+          initial={{ opacity: 0, y: 15 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={fluidSpring}
+        >
+          <div className="border-b border-black/5 dark:border-white/5 pb-4">
+            <h2 className="text-xl font-bold text-foreground">
+              Sorting Setup
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Select algorithm, adjust fluid delay, and input data
+            </p>
           </div>
 
-          {/* Speed Selection */}
-          <div>
-            <label className="block mb-2 text-sm text-[#F5F5F5]">
-              Select Sorting Speed:
-            </label>
-            <select
-              className="w-full p-2 bg-[#121212] border border-[#383838] text-white rounded-md"
-              value={speed}
-              onChange={(e) => setSpeed(Number(e.target.value))}
-            >
-              {speedOptions.map((option) => (
-                <option key={option.label} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <div className="space-y-4">
+            {/* Algorithm Selection */}
+            <div>
+              <label className="block mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Algorithm:
+              </label>
+              <div className="neu-inset p-2 rounded-xl">
+                <select
+                  className="w-full p-2 neu-flat text-foreground rounded-lg font-medium text-sm focus:outline-none cursor-pointer"
+                  value={selectedAlgorithm}
+                  onChange={(e) => {
+                    const selectedValue = e.target.value;
+                    setSelectedAlgorithm(selectedValue);
+                    if (selectedValue === "Bogo Sort") setSpeed(0);
+                  }}
+                >
+                  {sortingOptions.map((algorithm) => (
+                    <option key={algorithm} value={algorithm}>
+                      {algorithm}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
 
-          {/* Warnings */}
-          {(selectedAlgorithm === "Bucket Sort" ||
-            selectedAlgorithm === "Radix Sort" ||
-            selectedAlgorithm === "Counting Sort") && (
-              <p className="text-sm text-red-500">
-                Note: {selectedAlgorithm} does not support negative numbers or
-                decimals.
+            {/* Speed Selection */}
+            <div>
+              <label className="block mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Sorting Speed:
+              </label>
+              <div className="neu-inset p-2 rounded-xl">
+                <select
+                  className="w-full p-2 neu-flat text-foreground rounded-lg font-medium text-sm focus:outline-none cursor-pointer"
+                  value={speed}
+                  onChange={(e) => setSpeed(Number(e.target.value))}
+                >
+                  {speedOptions.map((option) => (
+                    <option key={option.label} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Warnings */}
+            {(selectedAlgorithm === "Bucket Sort" ||
+              selectedAlgorithm === "Radix Sort" ||
+              selectedAlgorithm === "Counting Sort") && (
+                <p className="text-xs text-amber-500 neu-inset p-2.5 rounded-xl">
+                  Note: {selectedAlgorithm} does not support negative numbers or decimals.
+                </p>
+              )}
+            {selectedAlgorithm === "Bogo Sort" && (
+              <p className="text-xs text-rose-500 neu-inset p-2.5 rounded-xl">
+                Note: Bogo Sort has O((n+1)!) time complexity and is highly random.
               </p>
             )}
-          {selectedAlgorithm === "Bogo Sort" && (
-            <p className="text-sm text-red-500">
-              Note: Bogo Sort is unpredictable.
-            </p>
-          )}
-          {selectedAlgorithm === "Bitonic Sort" && (
-            <p className="text-sm text-red-500">
-              Note: Bitonic Sort works only with inputs of size power of 2.
-            </p>
-          )}
-
-          {/* Input Array */}
-          <div>
-            <h3 className="text-lg font-semibold text-[#F5F5F5]">
-              Input Array
-            </h3>
-            <input
-              type="text"
-              value={arrayInput}
-              onChange={(e) => setArrayInput(e.target.value)}
-              placeholder="Enter numbers separated by space"
-              className="w-full mt-2 p-2 bg-[#121212] border border-[#383838] text-white rounded-md"
-            />
-          </div>
-
-          {/* Visualize Button */}
-          <button
-            onClick={handleVisualizeSorting}
-            className="w-full py-2 px-4 bg-blue-600 hover:bg-blue-500 text-white rounded-md transition duration-300 ease-in-out disabled:bg-[#383838]"
-            disabled={sorting}
-          >
-            Visualize Sorting
-          </button>
-          <button
-            onClick={stopSorting}
-            className="w-full py-2 px-4 bg-red-600 hover:bg-red-500 text-white rounded-md transition duration-300 ease-in-out"
-          >
-            Stop
-          </button>
-          {selectedAlgorithm !== "Merge Sort" && selectedAlgorithm !== "Quick Sort" && selectedAlgorithm !== "Radix Sort" && selectedAlgorithm !==  "Shell Sort" && selectedAlgorithm !== "Tim Sort" && selectedAlgorithm !== "Bitonic Sort" && selectedAlgorithm !== "Cycle Sort" && selectedAlgorithm !== "Pigeonhole Sort" && selectedAlgorithm !== "Comb Sort" && selectedAlgorithm !== "Introsort" && selectedAlgorithm !== "3-Way Merge Sort" && (
-            <button
-            onClick={isPausedRef.current ? playSorting : pauseSorting}
-            className={`w-full py-2 px-4 text-white rounded-md transition duration-300 ease-in-out ${isPausedRef.current
-              ? "bg-yellow-600 hover:bg-yellow-500"
-              : "bg-green-600 hover:bg-green-500"
-              }`}
-          >
-            {isPausedRef.current ? "Resume" : "Pause"}
-          </button>
-           )}
-        </div>
-      </motion.div>
-
-      <motion.div
-        className="w-full lg:w-3/4 p-6 bg-[#121212] overflow-y-auto rounded-lg shadow-lg"
-        initial={{ opacity: 0, scale: 0.8 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.8, ease: "easeOut" }} // Changed easing and adjusted duration
-      >
-        <div className="flex flex-col items-start justify-center bg-[#1F1F1F] p-4 sm:p-8 rounded-lg">
-          {array.length > 0 ? (
-            <div className="text-left w-full">
-              <h2 className="text-lg sm:text-xl font-bold mb-4 text-[#F5F5F5]">
-                {selectedAlgorithm} Visualization
-              </h2>
-              <p className="text-base sm:text-lg text-[#F5F5F5] mb-4">
-                Iterations: {iterationCount}
+            {selectedAlgorithm === "Bitonic Sort" && (
+              <p className="text-xs text-amber-500 neu-inset p-2.5 rounded-xl">
+                Note: Bitonic Sort requires array size to be a power of 2.
               </p>
-              <div className="flex flex-col items-center mb-4">
-                <div className="flex justify-center mb-4">
-                  {/* Original Array */}
+            )}
+
+            {/* Input Array */}
+            <div>
+              <label className="block mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Input Array:
+              </label>
+              <input
+                type="text"
+                value={arrayInput}
+                onChange={(e) => setArrayInput(e.target.value)}
+                placeholder="e.g. 42 17 89 5 23 56"
+                className="w-full neu-inset px-3.5 py-2.5 text-foreground placeholder:text-muted-foreground rounded-xl text-sm font-medium focus:outline-none"
+              />
+            </div>
+
+            {/* Control Buttons */}
+            <div className="pt-2 space-y-2.5">
+              <motion.button
+                onClick={handleVisualizeSorting}
+                disabled={sorting}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.96 }}
+                transition={snappyFluidSpring}
+                className="w-full py-2.5 px-4 neu-button-accent font-bold rounded-xl cursor-pointer disabled:opacity-40"
+              >
+                Visualize Sorting ⚡
+              </motion.button>
+
+              <motion.button
+                onClick={stopSorting}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.96 }}
+                transition={snappyFluidSpring}
+                className="w-full py-2.5 px-4 neu-button text-rose-500 font-bold rounded-xl cursor-pointer"
+              >
+                Stop
+              </motion.button>
+
+              {selectedAlgorithm !== "Merge Sort" && selectedAlgorithm !== "Quick Sort" && selectedAlgorithm !== "Radix Sort" && selectedAlgorithm !==  "Shell Sort" && selectedAlgorithm !== "Tim Sort" && selectedAlgorithm !== "Bitonic Sort" && selectedAlgorithm !== "Cycle Sort" && selectedAlgorithm !== "Pigeonhole Sort" && selectedAlgorithm !== "Comb Sort" && selectedAlgorithm !== "Introsort" && selectedAlgorithm !== "3-Way Merge Sort" && (
+                <motion.button
+                  onClick={isPausedRef.current ? playSorting : pauseSorting}
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.96 }}
+                  transition={snappyFluidSpring}
+                  className="w-full py-2.5 px-4 neu-button text-amber-500 font-bold rounded-xl cursor-pointer"
+                >
+                  {isPausedRef.current ? "Resume" : "Pause"}
+                </motion.button>
+              )}
+            </div>
+          </div>
+        </motion.div>
+
+        {/* Right Pane: Visualization & Analysis */}
+        <motion.div
+          className="flex-1 neu-card p-4 sm:p-8 rounded-2xl flex flex-col justify-start overflow-y-auto"
+          initial={{ opacity: 0, y: 15 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={fluidSpring}
+        >
+          {array.length > 0 ? (
+            <div className="w-full space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-black/5 dark:border-white/5 pb-4">
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-black text-foreground">
+                    {selectedAlgorithm}
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Live fluid comparison and in-place mutation trace
+                  </p>
+                </div>
+                <div className="neu-inset px-4 py-2 rounded-xl text-center self-start sm:self-auto">
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground block">
+                    Iterations
+                  </span>
+                  <span className="text-lg font-black text-[var(--accent-primary)]">
+                    {iterationCount}
+                  </span>
+                </div>
+              </div>
+
+              {/* Original Array Well */}
+              <div>
+                <span className="text-xs uppercase tracking-wider text-muted-foreground font-semibold block mb-2">
+                  Initial State:
+                </span>
+                <div className="neu-inset p-3 sm:p-4 rounded-xl flex flex-wrap gap-2 items-center justify-center min-h-[60px] overflow-x-auto">
                   {originalArray.map((num, index) => (
                     <motion.div
                       key={`original-${index}`}
-                      className="bg-blue-600 text-white text-base sm:text-xl p-2 sm:p-4 rounded-md mx-1"
-                      initial={{ opacity: 0, scale: 0.5 }}
+                      className="neu-flat px-3.5 py-2 rounded-xl text-sm font-bold text-foreground/80"
+                      initial={{ opacity: 0, scale: 0.8 }}
                       animate={{ opacity: 1, scale: 1 }}
-                      transition={{ duration: 0.4, ease: "easeInOut" }}
+                      transition={snappyFluidSpring}
                     >
                       {num}
                     </motion.div>
                   ))}
                 </div>
+              </div>
 
-                <div className="flex justify-center">
-                  {/* Sorted Array */}
-                  {array.map((num, index) => (
-                    <motion.div
-                      key={index}
-                      className={`${sortedIndex.includes(index)
-                        ? "bg-green-500"
-                        : "bg-red-600"
-                        } 
-                                text-white text-base sm:text-xl p-2 sm:p-4 rounded-md mx-1 relative`}
-                      initial={{ opacity: 0, scale: 0.5 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ duration: 0.4, ease: "easeInOut" }}
-                    >
-                      {num}
-                      {currentPair &&
-                        (currentPair[0] === index ||
-                          currentPair[1] === index) && (
+              {/* Interactive Visualizer Canvas */}
+              <div>
+                <span className="text-xs uppercase tracking-wider text-muted-foreground font-semibold block mb-2">
+                  Active Array Mutation:
+                </span>
+                <div className="neu-inset p-3 sm:p-8 rounded-2xl flex flex-wrap gap-2 sm:gap-2.5 items-center justify-center min-h-[140px] overflow-x-auto">
+                  {array.map((num, index) => {
+                    const isComparing = currentPair && (currentPair[0] === index || currentPair[1] === index);
+                    const isSorted = sortedIndex.includes(index);
+
+                    let cardClass = "neu-card text-foreground";
+                    if (isComparing) {
+                      cardClass = "bg-[var(--accent-primary)] text-white shadow-lg shadow-[var(--accent-primary)]/40 scale-110 z-10";
+                    } else if (isSorted) {
+                      cardClass = "bg-emerald-500 text-white shadow-md shadow-emerald-500/40 ring-1 ring-emerald-400";
+                    }
+
+                    return (
+                      <motion.div
+                        key={index}
+                        layout
+                        initial={{ opacity: 0, scale: 0.7 }}
+                        animate={{ opacity: 1, scale: isComparing ? 1.15 : 1 }}
+                        transition={fluidSpring}
+                        className={`text-base sm:text-xl font-black px-4 py-3 rounded-xl relative flex items-center justify-center ${cardClass}`}
+                      >
+                        {num}
+                        {isComparing && (
                           <motion.div
-                            className="absolute bottom-[-20px] left-1/2 transform -translate-x-1/2"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            transition={{ duration: 0.3 }}
+                            className="absolute -bottom-5 left-1/2 -translate-x-1/2"
+                            initial={{ opacity: 0, y: -5 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={snappyFluidSpring}
                           >
-                            <ArrowUpIcon className="w-4 h-4 sm:w-6 sm:h-6 text-white" />
+                            <ArrowUpIcon className="w-4 h-4 text-[var(--accent-primary)]" />
                           </motion.div>
                         )}
-                    </motion.div>
-                  ))}
+                      </motion.div>
+                    );
+                  })}
                 </div>
               </div>
+
               {/* Buckets for Bucket Sort */}
               {selectedAlgorithm === "Bucket Sort" && (
-                <>
-                  <h2 className="text-lg sm:text-xl font-bold mt-4 text-[#F5F5F5]">
-                    Buckets
-                  </h2>
-                  <div className="flex justify-center mb-4">
-                    {bucketSortState.buckets.length > 0 && (
-                      <div className="flex flex-col gap-2">
-                        {bucketSortState.buckets.map(
-                          (bucket, index) =>
-                            // Render only non-empty buckets
-                            bucket.length > 0 && (
-                              <div
-                                key={`bucket-${index}`}
-                                className="flex items-center"
-                              >
-                                <div
-                                  className="w-4 h-4 rounded-full"
-                                  style={{
-                                    backgroundColor:
-                                      bucketColors[index % bucketColors.length],
-                                  }}
-                                />
-                                <div className="flex gap-1 ml-2">
-                                  {bucket.map((num, idx) => (
-                                    <span
-                                      key={`bucket-${index}-item-${idx}`}
-                                      className="text-white"
-                                    >
-                                      {num}
-                                    </span>
-                                  ))}
-                                </div>
-                              </div>
-                            )
-                        )}
-                      </div>
+                <div className="neu-inset p-4 rounded-xl">
+                  <h3 className="text-sm font-bold text-foreground mb-3">
+                    Buckets Distribution
+                  </h3>
+                  <div className="flex flex-col gap-2">
+                    {bucketSortState.buckets.map(
+                      (bucket, index) =>
+                        bucket.length > 0 && (
+                          <div key={`bucket-${index}`} className="flex items-center gap-2">
+                            <div
+                              className="w-3.5 h-3.5 rounded-full shadow-sm"
+                              style={{ backgroundColor: bucketColors[index % bucketColors.length] }}
+                            />
+                            <div className="flex gap-1.5 flex-wrap">
+                              {bucket.map((num, idx) => (
+                                <span key={`bucket-${index}-item-${idx}`} className="neu-flat px-2 py-0.5 rounded text-xs font-semibold text-foreground">
+                                  {num}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )
                     )}
                   </div>
-                </>
-              )}
-              <div className="my-8 p-4 bg-[#1F1F1F] rounded-lg shadow-md">
-                <h3 className="text-lg font-semibold mb-2 text-[#F5F5F5]">
-                  Advantages
-                </h3>
-                <ul className="list-disc list-inside mb-4 p-2">
-                  {advantages.map((adv, index) => (
-                    <li key={index} className="text-[#E0E0E0] mb-2">
-                      {adv}
-                    </li>
-                  ))}
-                </ul>
-
-                <h3 className="text-lg font-semibold mb-2 text-[#F5F5F5]">
-                  Disadvantages
-                </h3>
-                <ul className="list-disc list-inside mb-4 p-2">
-                  {disadvantages.map((dis, index) => (
-                    <li key={index} className="text-[#E0E0E0] mb-2">
-                      {dis}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* Algorithm Image */}
-              {algorithmImage && (
-                <img
-                  src={algorithmImage}
-                  alt={`${selectedAlgorithm} Illustration`}
-                  className="my-4 w-full max-w-lg mx-auto rounded-lg object-contain"
-                />
-              )}
-
-              {/* Language Dropdown */}
-              <h2 className="mt-12 text-2xl font-bold mb-2 text-[#F5F5F5]">
-                Source Code
-              </h2>
-              <label
-                htmlFor="languageSelect"
-                className="block mt-2 text-[#F5F5F5]"
-              >
-                Select Language:
-              </label>
-              <select
-                id="languageSelect"
-                value={selectedLanguage}
-                onChange={handleLanguageChange}
-                className="mt-2 mb-4 p-2 border bg-gray-800 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-              >
-                <option>Select</option>
-                <option value="c">C</option>
-                <option value="cplusplus">C++</option>
-                <option value="java">Java</option>
-                <option value="python">Python</option>
-                <option value="javascript">JavaScript</option>
-                <option value="typescript">TypeScript</option>
-                <option value="csharp">C#</option>
-                <option value="rust">Rust</option>
-                <option value="ruby">Ruby</option>
-                <option value="lua">Lua</option>
-                <option value="d">D</option>
-              </select>
-
-              {/* Display Code Snippet for selected language */}
-              {codeFiles[selectedLanguage as keyof CodeFiles] && (
-                <div className="text-left">
-                  <pre className="bg-gray-800 p-4 rounded overflow-x-auto">
-                    <code
-                      ref={codeBlockRef}
-                      className={`language-${selectedLanguage}`}
-                    >
-                      {codeFiles[selectedLanguage as keyof CodeFiles]}
-                    </code>
-                  </pre>
-                  <button
-                    onClick={copyToClipboard}
-                    className="mt-2 px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-green-400"
-                  >
-                    Copy Code
-                  </button>
                 </div>
               )}
+
+              {/* Advantages / Disadvantages */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="neu-inset p-5 rounded-2xl">
+                  <h3 className="text-sm font-bold text-emerald-500 dark:text-emerald-400 uppercase tracking-wider mb-2">
+                    Advantages
+                  </h3>
+                  <ul className="space-y-1.5 text-xs text-muted-foreground list-disc list-inside">
+                    {advantages.map((adv, index) => (
+                      <li key={index}>{adv}</li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="neu-inset p-5 rounded-2xl">
+                  <h3 className="text-sm font-bold text-rose-500 dark:text-rose-400 uppercase tracking-wider mb-2">
+                    Disadvantages
+                  </h3>
+                  <ul className="space-y-1.5 text-xs text-muted-foreground list-disc list-inside">
+                    {disadvantages.map((dis, index) => (
+                      <li key={index}>{dis}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              {/* Algorithm Illustration Image */}
+              {algorithmImage && (
+                <div className="neu-inset p-4 rounded-2xl flex justify-center">
+                  <img
+                    src={algorithmImage}
+                    alt={`${selectedAlgorithm} Illustration`}
+                    className="max-h-72 object-contain rounded-xl"
+                  />
+                </div>
+              )}
+
+              {/* Source Code */}
+              <div className="border-t border-black/5 dark:border-white/5 pt-6 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <h3 className="text-lg font-bold text-foreground">
+                    Source Code Implementation
+                  </h3>
+                  <div className="neu-inset p-1.5 rounded-xl w-fit">
+                    <select
+                      id="languageSelect"
+                      value={selectedLanguage}
+                      onChange={handleLanguageChange}
+                      className="neu-flat px-3 py-1.5 rounded-lg text-xs font-semibold text-foreground focus:outline-none cursor-pointer"
+                    >
+                      <option value="">Select Language</option>
+                      <option value="c">C</option>
+                      <option value="cplusplus">C++</option>
+                      <option value="java">Java</option>
+                      <option value="python">Python</option>
+                      <option value="javascript">JavaScript</option>
+                      <option value="typescript">TypeScript</option>
+                      <option value="csharp">C#</option>
+                      <option value="rust">Rust</option>
+                      <option value="ruby">Ruby</option>
+                      <option value="lua">Lua</option>
+                      <option value="d">D</option>
+                    </select>
+                  </div>
+                </div>
+
+                {codeFiles[selectedLanguage as keyof CodeFiles] && (
+                  <div className="neu-inset p-4 rounded-2xl space-y-3">
+                    <pre className="p-4 rounded-xl overflow-x-auto bg-black/40 text-xs font-mono text-neutral-200">
+                      <code ref={codeBlockRef} className={`language-${selectedLanguage}`}>
+                        {codeFiles[selectedLanguage as keyof CodeFiles]}
+                      </code>
+                    </pre>
+                    <motion.button
+                      onClick={copyToClipboard}
+                      whileHover={{ scale: 1.03 }}
+                      whileTap={{ scale: 0.96 }}
+                      transition={snappyFluidSpring}
+                      className="neu-button-accent px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                    >
+                      Copy Code
+                    </motion.button>
+                  </div>
+                )}
+              </div>
             </div>
           ) : (
-            <h3 className="text-base sm:text-lg text-[#E0E0E0]">
-              Enter an array to visualize the sorting algorithm.
-            </h3>
+            <div className="flex-1 flex flex-col items-center justify-center p-12 text-center">
+              <div className="neu-inset p-8 rounded-full mb-4 w-20 h-20 flex items-center justify-center text-3xl">
+                🔢
+              </div>
+              <h3 className="text-lg font-bold text-foreground">
+                Enter an array above to visualize
+              </h3>
+              <p className="text-sm text-muted-foreground mt-1 max-w-sm">
+                Provide space-separated numbers or try preset values like <code className="neu-flat px-2 py-0.5 rounded text-xs">50 20 80 10 30</code>
+              </p>
+            </div>
           )}
-        </div>
-        <Toaster
-          position="bottom-right"
-          richColors
-          toastOptions={{
-            style: {
-              background: "#1F1F1F",
-              color: "#E0E0E0",
-            },
-          }}
-        />
-      </motion.div>
+        </motion.div>
+      </div>
+
+      <Toaster
+        position="bottom-right"
+        richColors
+      />
     </div>
   );
 }

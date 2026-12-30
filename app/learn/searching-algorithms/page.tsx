@@ -1,11 +1,11 @@
 "use client";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import hljs from "highlight.js";
 import "highlight.js/styles/github-dark.css";
 import { Toaster, toast } from "sonner";
+import NeumorphicNav from "@/components/neumorphic-nav";
+import { fluidSpring, snappyFluidSpring } from "@/lib/fluid-physics";
 
 ///////////////////////////////initialize all sorting algorithms for dropdown////////////////////
 const searchingOptions = [
@@ -47,10 +47,10 @@ interface CodeFiles {
 export default function SearchingAlgorithms() {
     //////////////////////////////////////adding states for functionality///////////////////////////
     const [selectedAlgorithm, setSelectedAlgorithm] = useState("Linear Search");
-    const [arrayInput, setArrayInput] = useState<string>("");
-    const [searchKey, setSearchKey] = useState<string>("");
-    const [array, setArray] = useState<number[]>([]);
-    const [originalArray, setOriginalArray] = useState<number[]>([]);
+    const [arrayInput, setArrayInput] = useState<string>("5 12 25 36 49 64 81");
+    const [searchKey, setSearchKey] = useState<string>("36");
+    const [array, setArray] = useState<number[]>([5, 12, 25, 36, 49, 64, 81]);
+    const [originalArray, setOriginalArray] = useState<number[]>([5, 12, 25, 36, 49, 64, 81]);
     const [searching, setSearching] = useState(false);
     const [currentIndex, setCurrentIndex] = useState<number | null>(null);
     const [foundIndex, setFoundIndex] = useState<number | null>(null);
@@ -129,6 +129,14 @@ export default function SearchingAlgorithms() {
     useEffect(() => {
         speedRef.current = speed;
     }, [speed]);
+
+    // Cleanup on unmount to cancel any running search
+    useEffect(() => {
+        return () => {
+            isStoppedRef.current = true;
+            setSearching(false);
+        };
+    }, []);
 
     ////////////////load the website with all the data required/////////////////
     useEffect(() => {
@@ -270,8 +278,9 @@ export default function SearchingAlgorithms() {
 
     const handleArrayInput = (input: string) => {
         const numbers = input.split(/\s+/)
-          .filter(num => num) // Remove empty strings
-          .map(num => parseFloat(num.trim())); // Parse decimal and negative numbers
+          .filter(num => num.trim() !== "" && !isNaN(Number(num))) // Remove empty strings & invalid numbers
+          .map(num => parseFloat(num.trim())) // Parse decimal and negative numbers
+          .slice(0, 25); // Cap at 25 elements to avoid performance degradation
         setArray(numbers);
         setOriginalArray(numbers);
         setSearching(false);
@@ -288,7 +297,17 @@ export default function SearchingAlgorithms() {
         handleArrayInput(arrayInput); // Automatically update array when input changes
     }, [arrayInput]);
 
+    const handleAlgorithmChange = (algo: string) => {
+        stopSearching();
+        setSelectedAlgorithm(algo);
+    };
+
     const handleVisualizeSearching = () => {
+        if (array.length === 0) {
+            toast.error("Please provide at least one valid number in the array");
+            return;
+        }
+
         setStepCount(0);
         setLinearSearchState({ index: 0, stepCount: 0 });
         setSentinelLinearSearchState({ index: 0, stepCount: 0 });
@@ -373,7 +392,7 @@ export default function SearchingAlgorithms() {
     //////////////////handle change of algorithm////////////////////
     useEffect(() => {
         const search = async () => {
-            if (!searching || isStoppedRef.current) return;
+            if (!searching || isStoppedRef.current || array.length === 0) return;
 
             const parsedKey = parseFloat(searchKey);
             if (isNaN(parsedKey)) {
@@ -455,7 +474,7 @@ export default function SearchingAlgorithms() {
 
     //////////////////////////////////////// Sentinel Linear Search //////////////////////////////////////////////
     const sentinelLinearSearch = async (array: number[], key: number | null) => {
-        if (key === null) return;
+        if (key === null || array.length === 0) return;
 
         let { index } = sentinelLinearSearchState;
 
@@ -463,8 +482,9 @@ export default function SearchingAlgorithms() {
         const last = array[array.length - 1];
         array[array.length - 1] = key;
 
-        while (array[index] !== key) {
+        while (index < array.length && array[index] !== key) {
             if (isPausedRef.current || isStoppedRef.current) {
+                array[array.length - 1] = last; // Ensure array is restored on pause/stop
                 setSentinelLinearSearchState({ index, stepCount: sentinelLinearSearchState.stepCount });
                 return;
             }
@@ -480,7 +500,7 @@ export default function SearchingAlgorithms() {
 
         // Check if the element was found
         if (index < array.length - 1 || last === key) {
-            setFoundIndex(index);
+            setFoundIndex(index < array.length ? index : array.length - 1);
         }
 
         setSentinelLinearSearchState({ index: 0, stepCount: 0 });
@@ -627,19 +647,15 @@ export default function SearchingAlgorithms() {
     };
     //////////////////////////////////////// Jump Search //////////////////////////////////////////////
     const jumpSearch = async (array: number[], key: number | null) => {
-        if (key === null) return;
+        if (key === null || array.length === 0) return;
 
         const length = array.length;
         const { stepCount, prev, step } = jumpSearchState;
 
-        // Initialize the step and prev if not already set
-        let currentStep = step;
+        // Ensure step is at least 1 to avoid zero-jump infinite loops
+        const jumpSize = Math.max(1, Math.floor(Math.sqrt(length)));
+        let currentStep = step === 0 ? jumpSize : step;
         let currentPrev = prev;
-
-        if (currentStep === 0 && currentPrev === 0) {
-            currentStep = Math.floor(Math.sqrt(length)); // Jump size is sqrt of array length
-            currentPrev = 0;
-        }
 
         while (currentPrev < length) {
             if (isPausedRef.current || isStoppedRef.current) {
@@ -647,32 +663,35 @@ export default function SearchingAlgorithms() {
                 return;
             }
 
-            setCurrentIndex(Math.min(currentStep, length) - 1); // Visualize the current block's last element
-            setStepCount(stepCount + 1);
-            await delay(speedRef.current);
+            const probeIndex = Math.min(currentStep, length) - 1;
+            if (probeIndex >= 0 && probeIndex < length) {
+                setCurrentIndex(probeIndex); // Visualize the current block's last element
+                setStepCount(stepCount + 1);
+                await delay(speedRef.current);
 
-            if (array[Math.min(currentStep, length) - 1] >= key) {
-                // Perform linear search within the identified block
-                for (let i = currentPrev; i < Math.min(currentStep, length); i++) {
-                    if (isPausedRef.current || isStoppedRef.current) {
-                        setJumpSearchState({ stepCount, prev: currentPrev, step: currentStep });
-                        return;
+                if (array[probeIndex] >= key) {
+                    // Perform linear search within the identified block
+                    for (let i = currentPrev; i < Math.min(currentStep, length); i++) {
+                        if (isPausedRef.current || isStoppedRef.current) {
+                            setJumpSearchState({ stepCount, prev: currentPrev, step: currentStep });
+                            return;
+                        }
+
+                        setCurrentIndex(i);
+                        setStepCount(stepCount + 1);
+                        await delay(speedRef.current);
+
+                        if (array[i] === key) {
+                            setFoundIndex(i);
+                            break;
+                        }
                     }
-
-                    setCurrentIndex(i);
-                    setStepCount(stepCount + 1);
-                    await delay(speedRef.current);
-
-                    if (array[i] === key) {
-                        setFoundIndex(i);
-                        break;
-                    }
+                    break;
                 }
-                break;
             }
 
             currentPrev = currentStep;
-            currentStep += Math.floor(Math.sqrt(length));
+            currentStep += jumpSize;
         }
 
         // Reset state after search completes
@@ -698,8 +717,21 @@ export default function SearchingAlgorithms() {
                 return;
             }
 
+            // Guard against division by zero if all values in range are equal
+            if (array[high] === array[low]) {
+                if (array[low] === key) {
+                    setFoundIndex(low);
+                }
+                break;
+            }
+
             // Estimate the position using interpolation formula
             const pos: number = low + Math.floor(((high - low) / (array[high] - array[low])) * (key - array[low]));
+
+            // Guard against out of bounds or NaN
+            if (pos < 0 || pos >= array.length || isNaN(pos)) {
+                break;
+            }
 
             // Visualize the current position
             setCurrentIndex(pos);
@@ -832,8 +864,8 @@ export default function SearchingAlgorithms() {
             stepCount++;
         }
 
-        // Check if the last element is the key
-        if (fibM1 && array[offset + 1] === key) {
+        // Check if the last element is the key (guarded against out-of-bounds)
+        if (fibM1 && offset + 1 < array.length && array[offset + 1] === key) {
             setFoundIndex(offset + 1);
         }
 
@@ -935,274 +967,349 @@ export default function SearchingAlgorithms() {
     const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
     return (
-        <div className="flex flex-col min-h-screen bg-[#08090D] text-[#E2E8F0] font-sans selection:bg-violet-600/30 selection:text-cyan-300">
-      <header className="border-b border-white/[0.08] bg-[#0E1017] px-6 py-3.5 flex items-center justify-between text-xs font-mono">
-        <div className="flex items-center space-x-3">
-          <Link href="/get-started" className="flex items-center space-x-1.5 text-slate-400 hover:text-white transition-colors">
-            <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Modules</span>
-          </Link>
-          <span className="text-slate-600">/</span>
-          <span className="text-white font-medium">Searching Algorithms Workbench</span>
-        </div>
-        <div className="flex items-center space-x-4 text-slate-500">
-          <span>ALGO: <strong className="text-cyan-300 font-normal">{selectedAlgorithm}</strong></span>
-          <span className="hidden sm:inline">&bull;</span>
-          <span className="hidden sm:inline">STEPS: <strong className="text-white font-normal">{stepCount}</strong></span>
-        </div>
-      </header>
-      <div className="flex flex-col lg:flex-row flex-1">
-            {/* Left Pane: Fixed Size */}
-            <motion.div
-                className="lg:w-80 w-full p-6 bg-[#0E1017] border-b lg:border-b-0 lg:border-r border-white/[0.08] lg:sticky lg:top-0 lg:h-[calc(100vh-53px)] overflow-y-auto"
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.8, ease: "easeOut" }}
-            >
-                <div className="mb-6">
-          <span className="text-[10px] font-mono uppercase tracking-widest text-slate-500 block mb-1">CONTROLLER</span>
-          <h2 className="font-serif text-2xl font-normal text-white">Searching Parameters</h2>
-        </div>
+        <div className="min-h-screen bg-[var(--neu-bg)] text-foreground flex flex-col">
+            <NeumorphicNav
+                currentTitle="Searching Visualizer"
+                category="Algorithms"
+                backHref="/get-started"
+            />
 
-                <div className="space-y-6">
-                    {/* Algorithm Selection */}
-                    <div>
-                        <label className="block mb-2 text-sm text-[#F5F5F5]">Select Searching Algorithm:</label>
-                        <select
-                            className="w-full p-2 bg-[#121212] border border-[#383838] text-white rounded-md"
-                            value={selectedAlgorithm}
-                            onChange={(e) => setSelectedAlgorithm(e.target.value)}
-                        >
-                            {searchingOptions.map((algorithm) => (
-                                <option key={algorithm} value={algorithm}>{algorithm}</option>
-                            ))}
-                        </select>
+            <div className="flex-1 flex flex-col lg:flex-row p-3 sm:p-6 gap-6 max-w-7xl mx-auto w-full">
+                {/* Left Pane: Fixed Controller */}
+                <motion.div
+                    className="lg:w-80 w-full p-4 sm:p-6 neu-card rounded-2xl space-y-6 flex-shrink-0 h-fit"
+                    initial={{ opacity: 0, y: 15 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={fluidSpring}
+                >
+                    <div className="border-b border-black/5 dark:border-white/5 pb-4">
+                        <h2 className="text-xl font-bold text-foreground">
+                            Search Setup
+                        </h2>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                            Select search strategy, delay, and target key
+                        </p>
                     </div>
 
-                    {/* Speed Selection */}
-                    <div>
-                        <label className="block mb-2 text-sm text-[#F5F5F5]">Select Searching Speed:</label>
-                        <select
-                            className="w-full p-2 bg-[#121212] border border-[#383838] text-white rounded-md"
-                            value={speed}
-                            onChange={(e) => setSpeed(Number(e.target.value))}
-                        >
-                            {speedOptions.map((option) => (
-                                <option key={option.label} value={option.value}>{option.label}</option>
-                            ))}
-                        </select>
-                    </div>
+                    <div className="space-y-4">
+                        {/* Algorithm Selection */}
+                        <div>
+                            <label className="block mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                Algorithm:
+                            </label>
+                            <div className="neu-inset p-2 rounded-xl">
+                                <select
+                                    className="w-full p-2 neu-flat text-foreground rounded-lg font-medium text-sm focus:outline-none cursor-pointer"
+                                    value={selectedAlgorithm}
+                                    onChange={(e) => handleAlgorithmChange(e.target.value)}
+                                >
+                                    {searchingOptions.map((algorithm) => (
+                                        <option key={algorithm} value={algorithm}>{algorithm}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
 
-                    {(selectedAlgorithm === "Linear Search" && (
-                        <p className="text-sm text-red-500">
-                            Note: Linear Search is not efficient for large datasets.
-                        </p>
-                    ))}
-                    {(selectedAlgorithm === "Sentinel Linear Search" && (
-                        <p className="text-sm text-red-500">
-                            Note: Sentinel Linear Search is best for small to medium-sized datasets.
-                        </p>
-                    ))}
-                    {(selectedAlgorithm === "Binary Search" && (
-                        <p className="text-sm text-red-500">
-                            Note: Binary Search requires the dataset to be sorted.
-                        </p>
-                    ))}
-                    {(selectedAlgorithm === "Meta Binary Search" && (
-                        <p className="text-sm text-red-500">
-                            Note: Meta Binary Search is suitable for sorted datasets with known frequency distributions.
-                        </p>
-                    ))}
-                    {(selectedAlgorithm === "Ternary Search" && (
-                        <p className="text-sm text-red-500">
-                            Note: Ternary Search works only on sorted datasets.
-                        </p>
-                    ))}
-                    {(selectedAlgorithm === "Jump Search" && (
-                        <p className="text-sm text-red-500">
-                            Note: Jump Search requires the dataset to be sorted.
-                        </p>
-                    ))}
-                    {(selectedAlgorithm === "Interpolation Search" && (
-                        <p className="text-sm text-red-500">
-                            Note: Interpolation Search is efficient only for uniformly distributed sorted datasets.
-                        </p>
-                    ))}
-                    {(selectedAlgorithm === "Exponential Search" && (
-                        <p className="text-sm text-red-500">
-                            Note: Exponential Search is designed for unbounded or infinite datasets and requires sorting.
-                        </p>
-                    ))}
-                    {(selectedAlgorithm === "Fibonacci Search" && (
-                        <p className="text-sm text-red-500">
-                            Note: Fibonacci Search is applicable only to sorted datasets.
-                        </p>
-                    ))}
-                    {(selectedAlgorithm === "Ubiquitous Binary Search" && (
-                        <p className="text-sm text-red-500">
-                            Note: Ubiquitous Binary Search requires a sorted dataset.
-                        </p>
-                    ))}
-                    {(selectedAlgorithm === "Two Pointers Technique" && (
-                        <p className="text-sm text-red-500">
-                            Note: Two Pointers Technique works best with sorted data or linked lists.
-                        </p>
-                    ))}
-                    {/* Input Array */}
-                    <div>
-                        <h3 className="text-lg font-semibold text-[#F5F5F5]">Input Array</h3>
-                        <input
-                            type="text"
-                            value={arrayInput}
-                            onChange={(e) => setArrayInput(e.target.value)}
-                            placeholder="Enter numbers separated by space"
-                            className="w-full mt-2 p-2 bg-[#121212] border border-[#383838] text-white rounded-md"
-                        />
-                    </div>
+                        {/* Speed Selection */}
+                        <div>
+                            <label className="block mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                Step Speed:
+                            </label>
+                            <div className="neu-inset p-2 rounded-xl">
+                                <select
+                                    className="w-full p-2 neu-flat text-foreground rounded-lg font-medium text-sm focus:outline-none cursor-pointer"
+                                    value={speed}
+                                    onChange={(e) => setSpeed(Number(e.target.value))}
+                                >
+                                    {speedOptions.map((option) => (
+                                        <option key={option.label} value={option.value}>{option.label}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
 
-                    {/* Search Key */}
-                    <div>
-                        <h3 className="text-lg font-semibold text-[#F5F5F5]">Search Key</h3>
-                        <input
-                            type="text"
-                            value={searchKey ?? ""}
-                            onChange={handleSearchKeyInput}
-                            placeholder="Enter key to search"
-                            className="w-full mt-2 p-2 bg-[#121212] border border-[#383838] text-white rounded-md"
-                        />
-                    </div>
+                        {/* Algorithm Notes / Warnings */}
+                        {(selectedAlgorithm === "Linear Search" && (
+                            <p className="text-xs text-amber-500 neu-inset p-2.5 rounded-xl">
+                                Note: Linear Search has O(n) complexity, best for small or unsorted inputs.
+                            </p>
+                        ))}
+                        {(selectedAlgorithm === "Sentinel Linear Search" && (
+                            <p className="text-xs text-amber-500 neu-inset p-2.5 rounded-xl">
+                                Note: Sentinel avoids boundary checks by placing target at the end.
+                            </p>
+                        ))}
+                        {(selectedAlgorithm === "Binary Search" && (
+                            <p className="text-xs text-rose-500 neu-inset p-2.5 rounded-xl">
+                                Note: Binary Search strictly requires a sorted dataset.
+                            </p>
+                        ))}
+                        {(selectedAlgorithm === "Meta Binary Search" && (
+                            <p className="text-xs text-rose-500 neu-inset p-2.5 rounded-xl">
+                                Note: One-sided binary search operates using bitwise shifts on sorted data.
+                            </p>
+                        ))}
+                        {(selectedAlgorithm === "Ternary Search" && (
+                            <p className="text-xs text-rose-500 neu-inset p-2.5 rounded-xl">
+                                Note: Ternary Search divides search interval into three parts on sorted data.
+                            </p>
+                        ))}
+                        {(selectedAlgorithm === "Jump Search" && (
+                            <p className="text-xs text-rose-500 neu-inset p-2.5 rounded-xl">
+                                Note: Jump Search requires a sorted dataset, skipping √n elements.
+                            </p>
+                        ))}
+                        {(selectedAlgorithm === "Interpolation Search" && (
+                            <p className="text-xs text-rose-500 neu-inset p-2.5 rounded-xl">
+                                Note: Requires uniformly distributed sorted numbers.
+                            </p>
+                        ))}
+                        {(selectedAlgorithm === "Exponential Search" && (
+                            <p className="text-xs text-rose-500 neu-inset p-2.5 rounded-xl">
+                                Note: Designed for unbounded arrays; requires sorted data.
+                            </p>
+                        ))}
+                        {(selectedAlgorithm === "Fibonacci Search" && (
+                            <p className="text-xs text-rose-500 neu-inset p-2.5 rounded-xl">
+                                Note: Divides arrays using Fibonacci numbers on sorted data.
+                            </p>
+                        ))}
+                        {(selectedAlgorithm === "Ubiquitous Binary Search" && (
+                            <p className="text-xs text-rose-500 neu-inset p-2.5 rounded-xl">
+                                Note: Ubiquitous Binary Search requires sorted data.
+                            </p>
+                        ))}
+                        {(selectedAlgorithm === "Two Pointers Technique" && (
+                            <p className="text-xs text-amber-500 neu-inset p-2.5 rounded-xl">
+                                Note: Two Pointers works optimally on sorted data or linked structures.
+                            </p>
+                        ))}
 
-                    {/* Visualize Button */}
-                    <button
-                        onClick={handleVisualizeSearching}
-                        className="w-full py-2.5 px-4 bg-cyan-600 hover:bg-cyan-500 text-white font-mono text-xs font-semibold uppercase tracking-wider rounded transition-colors border border-cyan-400/30 disabled:opacity-40"
-                        disabled={searching}
-                    >
-                        Visualize Searching
-                    </button>
-                    <button
-                        onClick={stopSearching}
-                        className="w-full py-2 px-3 bg-white/[0.04] hover:bg-rose-500/20 text-rose-300 font-mono text-xs rounded transition-colors border border-rose-500/20"
-                    >
-                        Stop
-                    </button>
-                    <button
-                        onClick={isPausedRef.current ? playSearching : pauseSearching}
-                        className={`w-full py-2 px-4 text-white rounded-md transition duration-300 ease-in-out ${isPausedRef.current ? "bg-yellow-600 hover:bg-yellow-500" : "bg-green-600 hover:bg-green-500"}`}
-                    >
-                        {isPausedRef.current ? "Resume" : "Pause"}
-                    </button>
-                </div>
-            </motion.div>
-            <motion.div
-                className="flex-1 p-6 lg:p-8 bg-[#08090D] overflow-y-auto space-y-8"
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.8, ease: "easeOut" }}
-            >
-                <div className="flex flex-col items-start justify-center bg-[#0E1017] p-6 sm:p-8 rounded-lg border border-white/[0.08]">
+                        {/* Input Array */}
+                        <div>
+                            <label className="block mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                Input Array:
+                            </label>
+                            <input
+                                type="text"
+                                value={arrayInput}
+                                onChange={(e) => setArrayInput(e.target.value)}
+                                placeholder="e.g. 5 12 25 36 49 64 81"
+                                className="w-full neu-inset px-3.5 py-2.5 text-foreground placeholder:text-muted-foreground rounded-xl text-sm font-medium focus:outline-none"
+                            />
+                        </div>
+
+                        {/* Search Key */}
+                        <div>
+                            <label className="block mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                Search Target Key:
+                            </label>
+                            <input
+                                type="text"
+                                value={searchKey ?? ""}
+                                onChange={handleSearchKeyInput}
+                                placeholder="Enter value to find"
+                                className="w-full neu-inset px-3.5 py-2.5 text-foreground placeholder:text-muted-foreground rounded-xl text-sm font-medium focus:outline-none"
+                            />
+                        </div>
+
+                        {/* Action Buttons */}
+                        <div className="pt-2 space-y-2.5">
+                            <motion.button
+                                onClick={handleVisualizeSearching}
+                                disabled={searching}
+                                whileHover={{ scale: 1.02 }}
+                                whileTap={{ scale: 0.96 }}
+                                transition={snappyFluidSpring}
+                                className="w-full py-2.5 px-4 neu-button-accent font-bold rounded-xl cursor-pointer disabled:opacity-40"
+                            >
+                                Visualize Searching 🔍
+                            </motion.button>
+                            <motion.button
+                                onClick={stopSearching}
+                                whileHover={{ scale: 1.02 }}
+                                whileTap={{ scale: 0.96 }}
+                                transition={snappyFluidSpring}
+                                className="w-full py-2.5 px-4 neu-button text-rose-500 font-bold rounded-xl cursor-pointer"
+                            >
+                                Stop
+                            </motion.button>
+                            <motion.button
+                                onClick={isPausedRef.current ? playSearching : pauseSearching}
+                                whileHover={{ scale: 1.02 }}
+                                whileTap={{ scale: 0.96 }}
+                                transition={snappyFluidSpring}
+                                className="w-full py-2.5 px-4 neu-button text-amber-500 font-bold rounded-xl cursor-pointer"
+                            >
+                                {isPausedRef.current ? "Resume" : "Pause"}
+                            </motion.button>
+                        </div>
+                    </div>
+                </motion.div>
+
+                {/* Right Pane: Visualization & Analysis */}
+                <motion.div
+                    className="flex-1 neu-card p-4 sm:p-8 rounded-2xl flex flex-col justify-start overflow-y-auto"
+                    initial={{ opacity: 0, y: 15 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={fluidSpring}
+                >
                     {array.length > 0 ? (
-                        <div className="text-left w-full">
-                            <h2 className="text-lg sm:text-xl font-bold mb-4 text-[#F5F5F5]">{selectedAlgorithm} Visualization</h2>
-                            <p className="text-base sm:text-lg text-[#F5F5F5] mb-4">Steps: {stepCount}</p>
-                            <div className="flex justify-center mb-4">
-                                {array.map((num, index) => {
-                                    const isCurrentIndex = currentIndex === index;
-                                    const isFoundIndex = foundIndex === index;
-                                    return (
-                                        <motion.div
-                                            key={index}
-                                            className={`${isFoundIndex ? "bg-green-500" : isCurrentIndex ? "bg-orange-500" : "bg-red-600"} text-white text-base sm:text-xl p-2 sm:p-4 rounded-md mx-1`}
-                                            initial={{ opacity: 0, scale: 0.5 }}
-                                            animate={{ opacity: 1, scale: 1 }}
-                                            transition={{ duration: 0.4, ease: "easeInOut" }}
-                                        >
-                                            {num}
-                                        </motion.div>
-                                    );
-                                })}
+                        <div className="w-full space-y-6">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-black/5 dark:border-white/5 pb-4">
+                                <div>
+                                    <h2 className="text-xl sm:text-2xl font-black text-foreground">
+                                        {selectedAlgorithm}
+                                    </h2>
+                                    <p className="text-xs text-muted-foreground mt-0.5">
+                                        Active probe index and discovery tracking
+                                    </p>
+                                </div>
+                                <div className="neu-inset px-4 py-2 rounded-xl text-center self-start sm:self-auto">
+                                    <span className="text-[10px] uppercase font-bold text-muted-foreground block">
+                                        Probe Steps
+                                    </span>
+                                    <span className="text-lg font-black text-[var(--accent-primary)]">
+                                        {stepCount}
+                                    </span>
+                                </div>
                             </div>
 
-                            {/* Additional UI elements such as advantages and disadvantages */}
-                            <div className="my-8 p-6 bg-[#0E1017] rounded-lg border border-white/[0.08]">
-                                <h3 className="text-lg font-semibold mb-2 text-[#F5F5F5]">Advantages</h3>
-                                <ul className="list-disc list-inside mb-4 p-2">
-                                    {advantages.map((adv, index) => (
-                                        <li key={index} className="text-[#E0E0E0] mb-2">{adv}</li>
-                                    ))}
-                                </ul>
-                                <h3 className="text-lg font-semibold mb-2 text-[#F5F5F5]">Disadvantages</h3>
-                                <ul className="list-disc list-inside mb-4 p-2">
-                                    {disadvantages.map((dis, index) => (
-                                        <li key={index} className="text-[#E0E0E0] mb-2">{dis}</li>
-                                    ))}
-                                </ul>
+                            {/* Array Cell Wells */}
+                            <div>
+                                <span className="text-xs uppercase tracking-wider text-muted-foreground font-semibold block mb-2">
+                                    Array Search Track:
+                                </span>
+                                <div className="neu-inset p-3 sm:p-8 rounded-2xl flex flex-wrap gap-2 sm:gap-2.5 items-center justify-center min-h-[140px] overflow-x-auto">
+                                    {array.map((num, index) => {
+                                        const isCurrent = currentIndex === index;
+                                        const isFound = foundIndex === index;
+
+                                        let cellStyle = "neu-card text-foreground";
+                                        if (isFound) {
+                                            cellStyle = "bg-emerald-500 text-white shadow-lg shadow-emerald-500/50 ring-2 ring-emerald-300 scale-110 z-10";
+                                        } else if (isCurrent) {
+                                            cellStyle = "bg-[var(--accent-primary)] text-white shadow-lg shadow-[var(--accent-primary)]/40 scale-110 z-10";
+                                        }
+
+                                        return (
+                                            <motion.div
+                                                key={index}
+                                                layout
+                                                initial={{ opacity: 0, scale: 0.7 }}
+                                                animate={{ opacity: 1, scale: isCurrent || isFound ? 1.15 : 1 }}
+                                                transition={fluidSpring}
+                                                className={`text-base sm:text-xl font-black px-4 py-3 rounded-xl relative flex items-center justify-center ${cellStyle}`}
+                                            >
+                                                {num}
+                                            </motion.div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Advantages / Disadvantages */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="neu-inset p-5 rounded-2xl">
+                                    <h3 className="text-sm font-bold text-emerald-500 dark:text-emerald-400 uppercase tracking-wider mb-2">
+                                        Advantages
+                                    </h3>
+                                    <ul className="space-y-1.5 text-xs text-muted-foreground list-disc list-inside">
+                                        {advantages.map((adv, index) => (
+                                            <li key={index}>{adv}</li>
+                                        ))}
+                                    </ul>
+                                </div>
+                                <div className="neu-inset p-5 rounded-2xl">
+                                    <h3 className="text-sm font-bold text-rose-500 dark:text-rose-400 uppercase tracking-wider mb-2">
+                                        Disadvantages
+                                    </h3>
+                                    <ul className="space-y-1.5 text-xs text-muted-foreground list-disc list-inside">
+                                        {disadvantages.map((dis, index) => (
+                                            <li key={index}>{dis}</li>
+                                        ))}
+                                    </ul>
+                                </div>
                             </div>
 
                             {algorithmImage && (
-                                <img
-                                    src={algorithmImage}
-                                    alt={`${selectedAlgorithm} Illustration`}
-                                    className="my-4 w-full max-w-lg mx-auto rounded-lg object-contain"
-                                />
-                            )}
-
-                            {/* Language Dropdown */}
-                            <h2 className="mt-12 text-2xl font-bold mb-2 text-[#F5F5F5]">Source Code</h2>
-                            <label htmlFor="languageSelect" className="block mt-2 text-[#F5F5F5]">Select Language:</label>
-                            <select
-                                id="languageSelect"
-                                value={selectedLanguage}
-                                onChange={handleLanguageChange}
-                                className="mt-2 mb-4 p-2 border bg-gray-800 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                            >
-                                <option>Select</option>
-                                <option value="c">C</option>
-                                <option value="cplusplus">C++</option>
-                                <option value="java">Java</option>
-                                <option value="python">Python</option>
-                                <option value="javascript">JavaScript</option>
-                                <option value="typescript">TypeScript</option>
-                                <option value="csharp">C#</option>
-                                <option value="rust">Rust</option>
-                                <option value="ruby">Ruby</option>
-                                <option value="lua">Lua</option>
-                            </select>
-
-                            {/* Display Code Snippet for selected language */}
-                            {codeFiles[selectedLanguage as keyof CodeFiles] && (
-                                <div className="text-left">
-                                    <pre className="bg-gray-800 p-4 rounded overflow-x-auto">
-                                        <code ref={codeBlockRef} className={`language-${selectedLanguage}`}>
-                                            {codeFiles[selectedLanguage as keyof CodeFiles]}
-                                        </code>
-                                    </pre>
-                                    <button
-                                        onClick={copyToClipboard}
-                                        className="mt-2 px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-green-400"
-                                    >
-                                        Copy Code
-                                    </button>
+                                <div className="neu-inset p-4 rounded-2xl flex justify-center">
+                                    <img
+                                        src={algorithmImage}
+                                        alt={`${selectedAlgorithm} Illustration`}
+                                        className="max-h-72 object-contain rounded-xl"
+                                    />
                                 </div>
                             )}
+
+                            {/* Source Code */}
+                            <div className="border-t border-black/5 dark:border-white/5 pt-6 space-y-3">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <h3 className="text-lg font-bold text-foreground">
+                                        Source Code Implementation
+                                    </h3>
+                                    <div className="neu-inset p-1.5 rounded-xl w-fit">
+                                        <select
+                                            id="languageSelect"
+                                            value={selectedLanguage}
+                                            onChange={handleLanguageChange}
+                                            className="neu-flat px-3 py-1.5 rounded-lg text-xs font-semibold text-foreground focus:outline-none cursor-pointer"
+                                        >
+                                            <option value="">Select Language</option>
+                                            <option value="c">C</option>
+                                            <option value="cplusplus">C++</option>
+                                            <option value="java">Java</option>
+                                            <option value="python">Python</option>
+                                            <option value="javascript">JavaScript</option>
+                                            <option value="typescript">TypeScript</option>
+                                            <option value="csharp">C#</option>
+                                            <option value="rust">Rust</option>
+                                            <option value="ruby">Ruby</option>
+                                            <option value="lua">Lua</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                {codeFiles[selectedLanguage as keyof CodeFiles] && (
+                                    <div className="neu-inset p-4 rounded-2xl space-y-3">
+                                        <pre className="p-4 rounded-xl overflow-x-auto bg-black/40 text-xs font-mono text-neutral-200">
+                                            <code ref={codeBlockRef} className={`language-${selectedLanguage}`}>
+                                                {codeFiles[selectedLanguage as keyof CodeFiles]}
+                                            </code>
+                                        </pre>
+                                        <motion.button
+                                            onClick={copyToClipboard}
+                                            whileHover={{ scale: 1.03 }}
+                                            whileTap={{ scale: 0.96 }}
+                                            transition={snappyFluidSpring}
+                                            className="neu-button-accent px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                                        >
+                                            Copy Code
+                                        </motion.button>
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     ) : (
-                        <h3 className="text-base sm:text-lg text-[#E0E0E0]">Enter an array and key to visualize the searching algorithm.</h3>
+                        <div className="flex-1 flex flex-col items-center justify-center p-12 text-center">
+                            <div className="neu-inset p-8 rounded-full mb-4 w-20 h-20 flex items-center justify-center text-3xl">
+                                🔍
+                            </div>
+                            <h3 className="text-lg font-bold text-foreground">
+                                Enter an array and search key above
+                            </h3>
+                            <p className="text-sm text-muted-foreground mt-1 max-w-sm">
+                                Enter numbers such as <code className="neu-flat px-2 py-0.5 rounded text-xs">10 20 30 40 50</code> and pick a target value to explore step-by-step search mechanics.
+                            </p>
+                        </div>
                     )}
-                </div>
-                <Toaster
-                    position="bottom-right"
-                    richColors
-                    toastOptions={{
-                        style: {
-                            background: "#0E1017",
-                            color: "#E2E8F0",
-                            border: "1px solid rgba(255,255,255,0.1)",
-                        },
-                    }}
-                />
-            </motion.div>
+                </motion.div>
+            </div>
+
+            <Toaster
+                position="bottom-right"
+                richColors
+            />
         </div>
-      </div>
     );
 }

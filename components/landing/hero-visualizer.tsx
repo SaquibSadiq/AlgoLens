@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
@@ -187,7 +187,7 @@ export function HeroVisualizer() {
 
   return (
     <div className="rounded-xl border border-white/[0.08] bg-[#0B0D11] shadow-2xl overflow-hidden backdrop-blur-sm">
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/[0.06] bg-[#0E1017]">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2.5 border-b border-white/[0.06] bg-[#0E1017]">
         <div className="flex items-center gap-2.5">
           <div className="flex gap-1.5">
             <div className="w-2.5 h-2.5 rounded-full bg-rose-500/70 border border-rose-400/40" />
@@ -217,7 +217,7 @@ export function HeroVisualizer() {
         </motion.div>
       </div>
 
-      <div className="relative px-5 pt-8 pb-4 h-48 flex flex-col justify-end bg-gradient-to-b from-[#0B0D11] to-[#08090C]">
+      <div className="relative px-3 sm:px-5 pt-8 pb-4 h-48 flex flex-col justify-end bg-gradient-to-b from-[#0B0D11] to-[#08090C] overflow-x-auto">
         <div className="relative flex items-end gap-[5px] h-36">
           {bars.map((bar, i) => {
             const isI = ptrI === i;
@@ -269,8 +269,8 @@ export function HeroVisualizer() {
         />
       </div>
 
-      <div className="flex items-center justify-between px-4 py-2 text-[11px] font-mono border-t border-b border-white/[0.04] bg-[#0E1017]/50">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 text-[11px] font-mono border-t border-b border-white/[0.04] bg-[#0E1017]/50">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
           <span className="text-slate-500">
             CMP <span className="text-cyan-400 font-semibold">{cmps}</span>
           </span>
@@ -295,8 +295,8 @@ export function HeroVisualizer() {
         </div>
       </div>
 
-      <div className="flex items-center justify-between px-4 py-3 bg-[#0B0D11]">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-3 bg-[#0B0D11]">
+        <div className="flex flex-wrap items-center gap-2">
           <motion.button
             whileHover={{ scale: 1.04 }}
             whileTap={{ scale: 0.92 }}

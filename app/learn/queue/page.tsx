@@ -1,12 +1,12 @@
 "use client";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { Toaster, toast } from "sonner";
 import { FaArrowUp, FaArrowDown, FaEye, FaTrash, FaInfoCircle, FaSearch } from "react-icons/fa";
 import hljs from "highlight.js";
-import "highlight.js/styles/github-dark.css"; // You can choose any theme
+import "highlight.js/styles/github-dark.css";
+import NeumorphicNav from "@/components/neumorphic-nav";
+import { fluidSpring, snappyFluidSpring } from "@/lib/fluid-physics";
 
 const queueOptions = [
     "Simple Queue",
@@ -199,15 +199,28 @@ export default function QueueVisualization() {
     const performOperation = (operation: string) => {
         switch (operation) {
             case "Enqueue":
-                if (queueInput) {
+                if (queueInput.trim()) {
                     const numbersToEnqueue = queueInput
-                    .split(/\s+/)
-                    .filter(num => num) // Remove empty strings
-                    .map(num => parseFloat(num.trim()));
+                        .split(/\s+/)
+                        .map((num) => parseFloat(num.trim()))
+                        .filter((num) => !isNaN(num));
+
+                    if (numbersToEnqueue.length === 0) {
+                        toast.error("Please enter valid numeric values");
+                        break;
+                    }
+                    if (queue.length + numbersToEnqueue.length > 25) {
+                        toast.error("Queue capacity reached (max 25 elements)");
+                        break;
+                    }
+
                     const newQueue = [...queue, ...numbersToEnqueue];
                     setQueue(newQueue);
                     setOperationMessage(`Enqueued: ${numbersToEnqueue.join(", ")}`);
+                    toast.success(`Enqueued ${numbersToEnqueue.length} item(s)`);
                     setQueueInput("");
+                } else {
+                    toast.error("Please enter a value to enqueue");
                 }
                 break;
 
@@ -217,8 +230,10 @@ export default function QueueVisualization() {
                     const newQueue = queue.slice(1);
                     setQueue(newQueue);
                     setOperationMessage(`Dequeued: ${dequeuedValue}`);
+                    toast.info(`Dequeued ${dequeuedValue}`);
                 } else {
                     setOperationMessage("Queue is empty");
+                    toast.error("Queue is underflowed (empty)");
                 }
                 break;
 
@@ -226,27 +241,46 @@ export default function QueueVisualization() {
                 if (queue.length > 0) {
                     const frontValue = queue[0];
                     setOperationMessage(`Front value is: ${frontValue}`);
+                    toast.info(`Front value: ${frontValue}`);
                 } else {
                     setOperationMessage("Queue is empty");
+                    toast.error("Queue is empty");
                 }
                 break;
 
             case "Clear":
                 setQueue([]);
                 setOperationMessage("Queue cleared");
+                toast.info("Queue cleared");
                 break;
 
             case "IsEmpty":
                 setOperationMessage(queue.length === 0 ? "Queue is empty" : "Queue is not empty");
+                toast.info(queue.length === 0 ? "Queue is empty (size: 0)" : `Queue is occupied (${queue.length} elements)`);
                 break;
 
             case "Size":
                 setOperationMessage(`Queue size is: ${queue.length}`);
+                toast.info(`Queue size: ${queue.length}`);
                 break;
 
             case "Contains":
-                const numToSearch = Number(searchValue);
-                setOperationMessage(queue.includes(numToSearch) ? `Queue contains: ${numToSearch}` : `Queue does not contain: ${numToSearch}`);
+                if (!searchValue.toString().trim()) {
+                    toast.error("Please enter a search value");
+                    break;
+                }
+                const numToSearch = parseFloat(searchValue.toString());
+                if (isNaN(numToSearch)) {
+                    toast.error("Please enter a valid numeric value");
+                    break;
+                }
+                const found = queue.includes(numToSearch);
+                setOperationMessage(found ? `Queue contains: ${numToSearch}` : `Queue does not contain: ${numToSearch}`);
+                if (found) {
+                    toast.success(`Found ${numToSearch}`);
+                } else {
+                    toast.error(`Value ${numToSearch} not found`);
+                }
                 break;
 
             default:
@@ -259,238 +293,318 @@ export default function QueueVisualization() {
     };
 
     return (
-        <div className="flex flex-col min-h-screen bg-[#08090D] text-[#E2E8F0] font-sans selection:bg-violet-600/30 selection:text-cyan-300">
-      <header className="border-b border-white/[0.08] bg-[#0E1017] px-6 py-3.5 flex items-center justify-between text-xs font-mono">
-        <div className="flex items-center space-x-3">
-          <Link href="/get-started" className="flex items-center space-x-1.5 text-slate-400 hover:text-white transition-colors">
-            <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Modules</span>
-          </Link>
-          <span className="text-slate-600">/</span>
-          <span className="text-white font-medium">Queue FIFO Pipeline</span>
-        </div>
-        <div className="flex items-center space-x-4 text-slate-500">
-          <span>MODE: <strong className="text-cyan-300 font-normal">{selectedDataStructure}</strong></span>
-          <span className="hidden sm:inline">&bull;</span>
-          <span>SIZE: <strong className="text-white font-normal">{queue.length}</strong></span>
-        </div>
-      </header>
-      <div className="flex flex-col lg:flex-row flex-1">
-            <motion.div
-                className="lg:w-80 w-full p-6 bg-[#0E1017] border-b lg:border-b-0 lg:border-r border-white/[0.08] lg:sticky lg:top-0 lg:h-[calc(100vh-53px)] overflow-y-auto"
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.4, ease: "easeOut" }}
-            >
-                <div className="mb-6">
-          <span className="text-[10px] font-mono uppercase tracking-widest text-slate-500 block mb-1">FIFO PIPELINE</span>
-          <h2 className="font-serif text-2xl font-normal text-white">Queue Workbench</h2>
-        </div>
+        <div className="min-h-screen bg-[var(--neu-bg)] text-foreground flex flex-col">
+            <NeumorphicNav
+                currentTitle="Queue FIFO Visualizer"
+                category="Data Structures"
+                backHref="/get-started"
+            />
 
-                <div className="space-y-6">
-                    <div>
-                        <h3 className="text-lg font-semibold text-[#F5F5F5]">Input Queue (for enqueue):</h3>
-                        <input
-                            type="text"
-                            value={queueInput}
-                            onChange={(e) => setQueueInput(e.target.value)}
-                            placeholder="Enter numbers separated by space"
-                            className="w-full mt-2 p-2 bg-[#121212] border border-[#383838] text-white rounded-md"
-                        />
+            <div className="flex-1 flex flex-col lg:flex-row p-3 sm:p-6 gap-6 max-w-7xl mx-auto w-full">
+                {/* Left Pane: Operations Console */}
+                <motion.div
+                    className="lg:w-80 w-full p-4 sm:p-6 neu-card rounded-2xl space-y-6 flex-shrink-0 h-fit"
+                    initial={{ opacity: 0, y: 15 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={fluidSpring}
+                >
+                    <div className="border-b border-black/5 dark:border-white/5 pb-4">
+                        <h2 className="text-xl font-bold text-foreground">
+                            Queue Operations
+                        </h2>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                            FIFO enqueue, dequeue, peek, and capacity
+                        </p>
                     </div>
 
-                    <div className="flex flex-col space-y-3">
-                        {["Enqueue", "Dequeue", "Peek", "Clear", "IsEmpty", "Size"].map((operation) => (
-                            <button
-                                key={operation}
-                                onClick={() => performOperation(operation)}
-                                className={`flex items-center justify-center w-full py-2 px-4 
-            ${operation === "Enqueue" ? "bg-blue-600 hover:bg-blue-500" : ""}
-            ${operation === "Dequeue" ? "bg-red-600 hover:bg-red-500" : ""}
-            ${operation === "Peek" ? "bg-green-600 hover:bg-green-500" : ""}
-            ${operation === "Clear" ? "bg-gray-600 hover:bg-gray-500" : ""}
-            ${operation === "IsEmpty" ? "bg-yellow-600 hover:bg-yellow-500" : ""}
-            ${operation === "Size" ? "bg-purple-600 hover:bg-purple-500" : ""}
-            text-white rounded-md transition duration-200 ease-in-out shadow-md`}
-                            >
-                                {operation === "Enqueue" && <FaArrowUp className="mr-2" />}
-                                {operation === "Dequeue" && <FaArrowDown className="mr-2" />}
-                                {operation === "Peek" && <FaEye className="mr-2" />}
-                                {operation === "Clear" && <FaTrash className="mr-2" />}
-                                {operation === "IsEmpty" && <FaInfoCircle className="mr-2" />}
-                                {operation === "Size" && <FaInfoCircle className="mr-2" />}
-                                {operation}
-                            </button>
-                        ))}
+                    <div className="space-y-4">
+                        <div>
+                            <label className="block mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                Queue Type:
+                            </label>
+                            <div className="neu-inset p-2 rounded-xl">
+                                <select
+                                    className="w-full p-2 neu-flat text-foreground rounded-lg font-medium text-sm focus:outline-none cursor-pointer"
+                                    value={selectedDataStructure}
+                                    onChange={(e) => setSelectedDataStructure(e.target.value)}
+                                >
+                                    {queueOptions.map((type) => (
+                                        <option key={type} value={type}>{type}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
 
                         <div>
-                            <h3 className="text-lg font-semibold text-[#F5F5F5]">Search Value:</h3>
+                            <label className="block mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                Enqueue Input Value(s):
+                            </label>
                             <input
-                                type="number"
-                                value={searchValue}
-                                onChange={handleSearchChange}
-                                placeholder="Enter a number to search"
-                                className="w-full mt-2 p-2 bg-[#121212] border border-[#383838] text-white rounded-md"
+                                type="text"
+                                value={queueInput}
+                                onChange={(e) => setQueueInput(e.target.value)}
+                                placeholder="e.g. 10 25 40"
+                                className="w-full neu-inset px-3.5 py-2.5 text-foreground placeholder:text-muted-foreground rounded-xl text-sm font-medium focus:outline-none"
                             />
                         </div>
 
-                        <button
-                            onClick={() => performOperation("Contains")}
-                            className={`flex items-center justify-center w-full py-2 px-4 bg-orange-600 hover:bg-orange-500 text-white rounded-md transition duration-200 ease-in-out shadow-md`}
-                        >
-                            <FaSearch className="mr-2" />
-                            Contains
-                        </button>
-                    </div>
-                </div>
-            </motion.div>
-            <motion.div
-                className="w-full lg:w-3/4 p-6 bg-[#121212] overflow-y-auto rounded-lg shadow-2xl"
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.4, ease: "easeOut" }}
-            >
-                {/* Centered Queue visualization and operation result */}
-                <div className="flex flex-col items-center bg-[#1F1F1F] p-6 sm:p-8 rounded-lg min-h-[300px] w-[100%]">
-                    <h2 className="text-xl sm:text-2xl font-bold mb-4 text-[#F5F5F5]">Queue Visualization</h2>
-                    <div className="flex items-center justify-center mb-4">
-                        {queue.length > 0 ? (
-                            queue.map((num, index) => (
-                                <motion.div
-                                    key={index}
-                                    className={`text-white text-base sm:text-xl p-5 rounded-md mx-2 shadow-lg 
-                    ${index === 0 ? 'bg-gradient-to-b from-blue-500 to-blue-700 relative' : ''}  // Front highlight
-                    ${index === queue.length - 1 ? 'bg-gradient-to-b from-yellow-500 to-yellow-700 relative' : ''}  // Rear highlight
-                    ${index !== 0 && index !== queue.length - 1 ? 'bg-gradient-to-b from-red-500 to-red-700' : ''}  // Default
-                `}
-                                    initial={{ opacity: 0, scale: 0.5, y: -20 }}
-                                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                                    exit={{ opacity: 0, scale: 0.5, y: 20 }}
-                                    transition={{ duration: 0.3, ease: "easeInOut" }}
+                        <div className="pt-2 space-y-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
+                                Queue Commands
+                            </span>
+                            <div className="grid grid-cols-2 gap-2">
+                                <motion.button
+                                    onClick={() => performOperation("Enqueue")}
+                                    whileHover={{ scale: 1.02 }}
+                                    whileTap={{ scale: 0.96 }}
+                                    transition={snappyFluidSpring}
+                                    className="py-2.5 px-3 neu-button-accent text-xs font-bold rounded-xl cursor-pointer flex items-center justify-center gap-1.5"
                                 >
-                                    {/* Front Arrow */}
-                                    {index === 0 && (
-                                        <FaArrowUp className="absolute top-[-20px] left-1/2 transform -translate-x-1/2 text-blue-300 text-xl" />
-                                    )}
+                                    <FaArrowUp className="w-3 h-3" /> Enqueue
+                                </motion.button>
+                                <motion.button
+                                    onClick={() => performOperation("Dequeue")}
+                                    whileHover={{ scale: 1.02 }}
+                                    whileTap={{ scale: 0.96 }}
+                                    transition={snappyFluidSpring}
+                                    className="py-2.5 px-3 neu-button text-rose-500 text-xs font-bold rounded-xl cursor-pointer flex items-center justify-center gap-1.5"
+                                >
+                                    <FaArrowDown className="w-3 h-3" /> Dequeue
+                                </motion.button>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <motion.button
+                                    onClick={() => performOperation("Peek")}
+                                    whileHover={{ scale: 1.02 }}
+                                    whileTap={{ scale: 0.96 }}
+                                    transition={snappyFluidSpring}
+                                    className="py-2 px-3 neu-button text-sky-500 text-xs font-bold rounded-xl cursor-pointer flex items-center justify-center gap-1.5"
+                                >
+                                    <FaEye className="w-3 h-3" /> Peek
+                                </motion.button>
+                                <motion.button
+                                    onClick={() => performOperation("Clear")}
+                                    whileHover={{ scale: 1.02 }}
+                                    whileTap={{ scale: 0.96 }}
+                                    transition={snappyFluidSpring}
+                                    className="py-2 px-3 neu-button text-muted-foreground text-xs font-bold rounded-xl cursor-pointer flex items-center justify-center gap-1.5"
+                                >
+                                    <FaTrash className="w-3 h-3" /> Clear
+                                </motion.button>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <motion.button
+                                    onClick={() => performOperation("IsEmpty")}
+                                    whileHover={{ scale: 1.02 }}
+                                    whileTap={{ scale: 0.96 }}
+                                    transition={snappyFluidSpring}
+                                    className="py-2 px-3 neu-button text-amber-500 text-xs font-bold rounded-xl cursor-pointer flex items-center justify-center gap-1.5"
+                                >
+                                    <FaInfoCircle className="w-3 h-3" /> IsEmpty
+                                </motion.button>
+                                <motion.button
+                                    onClick={() => performOperation("Size")}
+                                    whileHover={{ scale: 1.02 }}
+                                    whileTap={{ scale: 0.96 }}
+                                    transition={snappyFluidSpring}
+                                    className="py-2 px-3 neu-button text-emerald-500 text-xs font-bold rounded-xl cursor-pointer flex items-center justify-center gap-1.5"
+                                >
+                                    <FaInfoCircle className="w-3 h-3" /> Size
+                                </motion.button>
+                            </div>
+                        </div>
 
-                                    {/* Rear Arrow */}
-                                    {index === queue.length - 1 && (
-                                        <FaArrowDown className="absolute bottom-[-20px] left-1/2 transform -translate-x-1/2 text-yellow-300 text-xl" />
-                                    )}
+                        <div className="pt-2 space-y-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
+                                Find Value
+                            </span>
+                            <div className="flex gap-2">
+                                <input
+                                    type="number"
+                                    value={searchValue}
+                                    onChange={handleSearchChange}
+                                    placeholder="Search value"
+                                    className="flex-1 neu-inset px-3 py-2 text-foreground placeholder:text-muted-foreground rounded-xl text-xs font-medium focus:outline-none"
+                                />
+                                <motion.button
+                                    onClick={() => performOperation("Contains")}
+                                    whileHover={{ scale: 1.02 }}
+                                    whileTap={{ scale: 0.96 }}
+                                    transition={snappyFluidSpring}
+                                    className="py-2 px-3.5 neu-button text-amber-500 text-xs font-bold rounded-xl cursor-pointer flex items-center gap-1"
+                                >
+                                    <FaSearch className="w-3 h-3" /> Find
+                                </motion.button>
+                            </div>
+                        </div>
+                    </div>
+                </motion.div>
+                {/* Right Pane: Visualizer Canvas */}
+                <motion.div
+                    className="flex-1 neu-card p-4 sm:p-8 rounded-2xl flex flex-col justify-start overflow-y-auto space-y-6"
+                    initial={{ opacity: 0, y: 15 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={fluidSpring}
+                >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-black/5 dark:border-white/5 pb-4">
+                        <div>
+                            <h2 className="text-xl sm:text-2xl font-black text-foreground">
+                                {selectedDataStructure} Pipeline
+                            </h2>
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                                First-In First-Out (FIFO) buffer with dynamic Front and Rear markers
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <div className="neu-inset px-3.5 py-1.5 rounded-xl text-center">
+                                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Length</span>
+                                <span className="text-sm font-black text-[var(--accent-primary)]">{queue.length}</span>
+                            </div>
+                            {operationMessage && (
+                                <div className="neu-inset px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold text-foreground">
+                                    {operationMessage}
+                                </div>
+                            )}
+                        </div>
+                    </div>
 
-                                    {num}
+                    {/* Interactive Queue Visualization */}
+                    <div>
+                        <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold mb-2 px-1">
+                            <span>← FRONT (Deq head)</span>
+                            <span>REAR (Enq tail) →</span>
+                        </div>
+                        <div className="neu-inset p-4 sm:p-8 rounded-2xl flex items-center justify-start sm:justify-center min-h-[160px] overflow-x-auto gap-3 w-full">
+                            {queue.length > 0 ? (
+                                queue.map((num, index) => {
+                                    const isFront = index === 0;
+                                    const isRear = index === queue.length - 1;
+
+                                    let cardClass = "neu-card text-foreground";
+                                    if (isFront && isRear) {
+                                        cardClass = "bg-[var(--accent-primary)] text-white shadow-lg shadow-[var(--accent-primary)]/40 scale-105";
+                                    } else if (isFront) {
+                                        cardClass = "bg-sky-500 text-white shadow-md shadow-sky-500/40 scale-105";
+                                    } else if (isRear) {
+                                        cardClass = "bg-amber-500 text-white shadow-md shadow-amber-500/40 scale-105";
+                                    }
+
+                                    return (
+                                        <motion.div
+                                            key={`${num}-${index}`}
+                                            layout
+                                            initial={{ opacity: 0, scale: 0.6, x: 20 }}
+                                            animate={{ opacity: 1, scale: 1, x: 0 }}
+                                            exit={{ opacity: 0, scale: 0.6, x: -20 }}
+                                            transition={fluidSpring}
+                                            className={`px-5 py-4 rounded-2xl flex flex-col items-center gap-1 min-w-[70px] relative font-black text-xl ${cardClass}`}
+                                        >
+                                            <span className="text-[10px] uppercase font-mono tracking-wider opacity-80">
+                                                {isFront && isRear ? "F & R" : isFront ? "FRONT" : isRear ? "REAR" : `[${index}]`}
+                                            </span>
+                                            <span>{num}</span>
+                                        </motion.div>
+                                    );
+                                })
+                            ) : (
+                                <motion.div
+                                    initial={{ opacity: 0, scale: 0.9 }}
+                                    animate={{ opacity: 1, scale: 1 }}
+                                    transition={fluidSpring}
+                                    className="neu-flat px-6 py-4 rounded-2xl text-muted-foreground font-medium text-center"
+                                >
+                                    Queue buffer is currently empty. Use &quot;Enqueue&quot; to insert elements.
                                 </motion.div>
-                            ))
-                        ) : (
-                            <motion.div
-                                className="text-white text-xl p-5 rounded-md mx-2 shadow-lg bg-gray-700"
-                                initial={{ opacity: 0, scale: 0.5, y: -20 }}
-                                animate={{ opacity: 1, scale: 1, y: 0 }}
-                                transition={{ duration: 0.3, ease: "easeInOut" }}
-                            >
-                                Queue is empty
-                            </motion.div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Advantages / Disadvantages */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="neu-inset p-5 rounded-2xl">
+                            <h3 className="text-sm font-bold text-emerald-500 dark:text-emerald-400 uppercase tracking-wider mb-2">
+                                Advantages
+                            </h3>
+                            <ul className="space-y-1.5 text-xs text-muted-foreground list-disc list-inside">
+                                {advantages.map((adv, index) => (
+                                    <li key={index}>{adv}</li>
+                                ))}
+                            </ul>
+                        </div>
+                        <div className="neu-inset p-5 rounded-2xl">
+                            <h3 className="text-sm font-bold text-rose-500 dark:text-rose-400 uppercase tracking-wider mb-2">
+                                Disadvantages
+                            </h3>
+                            <ul className="space-y-1.5 text-xs text-muted-foreground list-disc list-inside">
+                                {disadvantages.map((dis, index) => (
+                                    <li key={index}>{dis}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    </div>
+
+                    {/* Illustration Image */}
+                    {algorithmImage && (
+                        <div className="neu-inset p-4 rounded-2xl flex justify-center">
+                            <img
+                                src={algorithmImage}
+                                alt={`${selectedDataStructure} Illustration`}
+                                className="max-h-72 object-contain rounded-xl"
+                            />
+                        </div>
+                    )}
+
+                    {/* Source Code */}
+                    <div className="border-t border-black/5 dark:border-white/5 pt-6 space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <h3 className="text-lg font-bold text-foreground">
+                                Source Code Implementation
+                            </h3>
+                            <div className="neu-inset p-1.5 rounded-xl w-fit">
+                                <select
+                                    id="languageSelect"
+                                    value={selectedLanguage}
+                                    onChange={handleLanguageChange}
+                                    className="neu-flat px-3 py-1.5 rounded-lg text-xs font-semibold text-foreground focus:outline-none cursor-pointer"
+                                >
+                                    <option value="">Select Language</option>
+                                    <option value="c">C</option>
+                                    <option value="cplusplus">C++</option>
+                                    <option value="java">Java</option>
+                                    <option value="python">Python</option>
+                                    <option value="javascript">JavaScript</option>
+                                    <option value="typescript">TypeScript</option>
+                                    <option value="csharp">C#</option>
+                                    <option value="rust">Rust</option>
+                                    <option value="ruby">Ruby</option>
+                                    <option value="lua">Lua</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        {codeFiles[selectedLanguage as keyof CodeFiles] && (
+                            <div className="neu-inset p-4 rounded-2xl space-y-3">
+                                <pre className="p-4 rounded-xl overflow-x-auto bg-black/40 text-xs font-mono text-neutral-200">
+                                    <code ref={codeBlockRef} className={`language-${selectedLanguage}`}>
+                                        {codeFiles[selectedLanguage as keyof CodeFiles]}
+                                    </code>
+                                </pre>
+                                <motion.button
+                                    onClick={copyToClipboard}
+                                    whileHover={{ scale: 1.03 }}
+                                    whileTap={{ scale: 0.96 }}
+                                    transition={snappyFluidSpring}
+                                    className="neu-button-accent px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                                >
+                                    Copy Code
+                                </motion.button>
+                            </div>
                         )}
                     </div>
+                </motion.div>
+            </div>
 
-                    <div className="bg-gray-800 p-6 rounded-md w-full max-w-xl">
-                        <h3 className="text-xl font-semibold text-[#F5F5F5]">Operation Result:</h3>
-                        <pre className="text-sm text-gray-300 text-center">{operationMessage}</pre>
-                    </div>
-                </div>
-
-                {/* Left-aligned sections below */}
-                <div className="pt-12">
-                    <label className="block mb-3 text-md text-[#F5F5F5]">Select Queue Data Structure:</label>
-                    <select
-                        className="w-full p-3 bg-[#121212] border border-[#383838] text-white rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                        value={selectedDataStructure}
-                        onChange={(e) => {
-                            const selectedValue = e.target.value;
-                            setSelectedDataStructure(selectedValue);
-                        }}
-                    >
-                        {queueOptions.map((algorithm) => (
-                            <option key={algorithm} value={algorithm}>
-                                {algorithm}
-                            </option>
-                        ))}
-                    </select>
-                </div>
-
-                <div className="my-10 p-6 bg-[#1F1F1F] rounded-lg shadow-md">
-                    <h3 className="text-xl font-semibold mb-4 text-[#F5F5F5]">Advantages</h3>
-                    <ul className="list-disc list-inside mb-6 p-2">
-                        {advantages.map((adv, index) => (
-                            <li key={index} className="text-[#E0E0E0] mb-2">{adv}</li>
-                        ))}
-                    </ul>
-
-                    <h3 className="text-xl font-semibold mb-4 text-[#F5F5F5]">Disadvantages</h3>
-                    <ul className="list-disc list-inside mb-6 p-2">
-                        {disadvantages.map((dis, index) => (
-                            <li key={index} className="text-[#E0E0E0] mb-2">{dis}</li>
-                        ))}
-                    </ul>
-                </div>
-
-                {/* Algorithm Image */}
-                {algorithmImage && (
-                    <img
-                        src={algorithmImage}
-                        alt={`${selectedDataStructure} Illustration`}
-                        className="my-6 w-full max-w-lg mx-auto rounded-lg object-contain"
-                    />
-                )}
-
-                {/* Language Dropdown */}
-                <h2 className="mt-12 text-3xl font-bold mb-4 text-[#F5F5F5]">
-                    Source Code
-                </h2>
-                <label htmlFor="languageSelect" className="block mt-4 text-[#F5F5F5]">
-                    Select Language:
-                </label>
-                <select
-                    id="languageSelect"
-                    value={selectedLanguage}
-                    onChange={handleLanguageChange}
-                    className="mt-3 mb-6 p-3 border bg-gray-800 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                >
-                    <option>Select</option>
-                    <option value="c">C</option>
-                    <option value="cplusplus">C++</option>
-                    <option value="java">Java</option>
-                    <option value="python">Python</option>
-                    <option value="javascript">JavaScript</option>
-                    <option value="typescript">TypeScript</option>
-                    <option value="csharp">C#</option>
-                    <option value="rust">Rust</option>
-                    <option value="ruby">Ruby</option>
-                    <option value="lua">Lua</option>
-                </select>
-
-                {/* Display Code Snippet for selected language */}
-                {codeFiles[selectedLanguage as keyof CodeFiles] && (
-                    <div className="text-left">
-                        <pre className="bg-gray-800 p-6 rounded overflow-x-auto">
-                            <code
-                                ref={codeBlockRef}
-                                className={`language-${selectedLanguage}`}
-                            >
-                                {codeFiles[selectedLanguage as keyof CodeFiles]}
-                            </code>
-                        </pre>
-                        <button
-                            onClick={copyToClipboard}
-                            className="mt-4 px-6 py-3 bg-green-600 text-white rounded hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-400"
-                        >
-                            Copy Code
-                        </button>
-                    </div>
-                )}
-            </motion.div>
-            <Toaster position="bottom-right" />
-        </div>
+            <Toaster position="bottom-right" richColors />
         </div>
     );
 }

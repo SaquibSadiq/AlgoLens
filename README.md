@@ -161,3 +161,20 @@ AlgoLens features a bespoke, tactile developer workspace engineered for deep int
 ### 4. Under the Hood & Live Telemetry
 - **Continuous 60 FPS Target**: Spring physics (`damping: 24, stiffness: 280`) synchronized with `requestAnimationFrame`.
 - **Client In-Memory VM**: Algorithms run as TypeScript generator state machines with pre-computed step arrays for zero-latency frame scrubbing.
+
+---
+
+## 👤 Author & Maintainer
+
+**AlgoLens** is authored and maintained by:
+
+- **Mohammed Saquib Sadiq**
+  - Role: Project Creator & Lead Maintainer
+  - Repository: [github.com/saquibsadiq/algolens](https://github.com/saquibsadiq/algolens)
+
+---
+
+## 📄 License & Credits
+
+Distributed under the MIT License. Built with Next.js, Tailwind CSS, Framer Motion, and Lucide Icons.
+

@@ -1,6 +1,27 @@
 {
   "name": "algolens",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "Interactive Data Structures & Algorithms visualizer with tactile neumorphic design and fluid spring physics",
+  "author": "Mohammed Saquib Sadiq <https://github.com/saquibsadiq>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/saquibsadiq/algolens.git"
+  },
+  "bugs": {
+    "url": "https://github.com/saquibsadiq/algolens/issues"
+  },
+  "homepage": "https://github.com/saquibsadiq/algolens#readme",
+  "keywords": [
+    "algorithms",
+    "data-structures",
+    "visualization",
+    "neumorphic",
+    "nextjs",
+    "react",
+    "typescript",
+    "tailwind"
+  ],
   "private": true,
   "scripts": {
     "dev": "next dev",

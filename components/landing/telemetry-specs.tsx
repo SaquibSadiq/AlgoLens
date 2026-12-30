@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
@@ -99,7 +99,7 @@ export function LiveTelemetrySpecs() {
           })}
         </div>
 
-        <div className="mt-6 rounded-xl border border-white/[0.08] bg-[#0E1017] p-5">
+        <div className="mt-6 rounded-xl border border-white/[0.08] bg-[#0E1017] p-3.5 sm:p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.06] pb-4 mb-4">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -107,7 +107,7 @@ export function LiveTelemetrySpecs() {
                 ACTIVE BROWSER TELEMETRY
               </span>
             </div>
-            <div className="flex items-center gap-4 text-xs font-mono text-slate-400">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-xs font-mono text-slate-400">
               <span>Display Refresh: <strong className="text-emerald-400">{fps} FPS</strong></span>
               <span>Audio Synthesis: <strong className="text-cyan-400">Web Audio API</strong></span>
               <span>Motion Engine: <strong className="text-violet-400">Spring Physics</strong></span>

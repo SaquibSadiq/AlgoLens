@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React from 'react';
 import Link from 'next/link';
@@ -8,8 +8,8 @@ import { Swords, ArrowRight } from 'lucide-react';
 export function AlgorithmRaceCallout() {
   return (
     <section id="race" className="relative z-10 py-16">
-      <div className="max-w-7xl mx-auto px-6 md:px-10">
-        <div className="relative overflow-hidden rounded-2xl border border-cyan-500/30 bg-[#0E1017] p-8 md:p-12 shadow-2xl">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-10">
+        <div className="relative overflow-hidden rounded-2xl border border-cyan-500/30 bg-[#0E1017] p-5 sm:p-8 md:p-12 shadow-2xl">
           <div className="absolute top-0 right-0 w-96 h-96 bg-cyan-400/5 rounded-full blur-3xl pointer-events-none" />
 
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
@@ -27,7 +27,7 @@ export function AlgorithmRaceCallout() {
               <p className="text-sm text-slate-400 leading-relaxed font-light max-w-xl">
                 Run QuickSort against MergeSort, or BFS against Dijkstra simultaneously on the exact same randomized dataset. Measure exact comparison counts, swap operations, memory footprint, and frame latency with zero drift.
               </p>
-              <div className="flex items-center gap-3 pt-2">
+              <div className="flex flex-wrap items-center gap-3 pt-2">
                 <Link href="/algorithm-race">
                   <motion.button
                     whileHover={{ scale: 1.03 }}

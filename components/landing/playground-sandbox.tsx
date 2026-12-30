@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState } from 'react';
 import Link from 'next/link';
@@ -141,7 +141,7 @@ export function InteractivePlaygroundSandbox() {
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#0E1017] p-1 text-xs font-mono">
+        <div className="inline-flex flex-wrap rounded-xl border border-white/[0.08] bg-[#0E1017] p-1 text-xs font-mono gap-1">
           <button
             type="button"
             onClick={() => {
@@ -183,7 +183,7 @@ export function InteractivePlaygroundSandbox() {
           className="pt-6 space-y-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0E1017] p-3.5 rounded-xl border border-white/[0.06]">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-mono text-slate-500 uppercase tracking-wider">PRESETS:</span>
               {(['sorted', 'random', 'twins'] as const).map(p => (
                 <button
@@ -204,7 +204,7 @@ export function InteractivePlaygroundSandbox() {
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <motion.button
                 whileTap={{ scale: 0.94 }}
                 onClick={stepTwoPointer}
@@ -225,8 +225,8 @@ export function InteractivePlaygroundSandbox() {
             </div>
           </div>
 
-          <div className="relative py-10 px-4 bg-[#08090C] rounded-xl border border-white/[0.06]">
-            <div className="grid grid-cols-8 gap-2 md:gap-4 max-w-3xl mx-auto">
+          <div className="relative py-10 px-2 sm:px-4 bg-[#08090C] rounded-xl border border-white/[0.06] overflow-x-auto">
+            <div className="grid grid-cols-8 gap-2 md:gap-4 max-w-3xl mx-auto min-w-[300px]">
               {pArray.map((val, idx) => {
                 const isL = leftPtr === idx;
                 const isR = rightPtr === idx;
@@ -332,7 +332,7 @@ export function InteractivePlaygroundSandbox() {
           transition={{ duration: 0.3 }}
           className="pt-6 space-y-6"
         >
-          <div className="flex items-center justify-between bg-[#0E1017] p-3.5 rounded-xl border border-white/[0.06]">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0E1017] p-3.5 rounded-xl border border-white/[0.06]">
             <div className="text-xs font-mono text-slate-400">
               Stack Allocation Model: <span className="text-violet-400 font-semibold">LIFO Activation Records</span>
             </div>
@@ -364,7 +364,7 @@ export function InteractivePlaygroundSandbox() {
                       animate={{ scale: 1, opacity: 1, y: 0 }}
                       exit={{ scale: 0.9, opacity: 0, y: 10 }}
                       transition={{ type: 'spring', stiffness: 320, damping: 25 }}
-                      className={`p-3 rounded-lg border text-xs font-mono flex items-center justify-between ${
+                      className={`p-2.5 sm:p-3 rounded-lg border text-xs font-mono flex flex-wrap items-center justify-between gap-2 ${
                         idx === 0
                           ? 'border-violet-500/50 bg-violet-500/10 shadow-[0_0_12px_rgba(139,92,246,0.2)]'
                           : 'border-white/[0.06] bg-[#0E1017]'

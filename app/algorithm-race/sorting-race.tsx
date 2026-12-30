@@ -22,6 +22,8 @@ import {
 } from "./types";
 import { createSortGenerator, SortStep } from "./sort-engine";
 import { playAlgorithmTone } from "./audio";
+import { useAccent } from "@/lib/accent-theme";
+import { fluidSpring, snappyFluidSpring, fluidBarAnimation } from "@/lib/fluid-physics";
 
 const DEFAULT_ARRAY_SIZE = 28;
 
@@ -61,8 +63,25 @@ function generateDataset(
 }
 
 export default function SortingRace() {
+  const { accentInfo, nextAccent } = useAccent();
   const [algoA, setAlgoA] = useState<SortingAlgorithmId>("quickSort");
   const [algoB, setAlgoB] = useState<SortingAlgorithmId>("mergeSort");
+
+  // Dynamic bar coloring ensuring high contrast against base racer color
+  const getBarColor = (
+    baseHex: string,
+    isComp: boolean,
+    isSwap: boolean,
+    isSorted: boolean
+  ) => {
+    if (isSorted) return "#10B981"; // Emerald-500
+    if (isSwap) return baseHex === "#EF4444" ? "#F59E0B" : "#EF4444"; // Rose-500 (or Amber if base is red)
+    if (isComp)
+      return baseHex === "#EAB308" || baseHex === "#F59E0B"
+        ? "#06B6D4"
+        : "#F59E0B"; // Amber-400 (or Cyan if base is yellow)
+    return baseHex;
+  };
 
   const [arraySize, setArraySize] = useState<number>(DEFAULT_ARRAY_SIZE);
   const [datasetType, setDatasetType] = useState<
@@ -137,6 +156,30 @@ export default function SortingRace() {
   useEffect(() => {
     soundRef.current = soundEnabled;
   }, [soundEnabled]);
+
+  // Load sound setting safely after initial mount to prevent SSR hydration mismatch
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("algolens-race-sound");
+      if (saved !== null) {
+        setSoundEnabled(saved === "true");
+      }
+    } catch {
+      // Safe fallback
+    }
+  }, []);
+
+  const handleToggleSound = () => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("algolens-race-sound", String(next));
+      } catch {
+        // Safe fallback
+      }
+      return next;
+    });
+  };
 
   // Initialize or reset base array
   const initArray = useCallback(
@@ -411,17 +454,23 @@ export default function SortingRace() {
   const maxVal = Math.max(...baseArray, 100);
 
   return (
-    <div className="w-full flex flex-col space-y-6">
+    <div className="w-full flex flex-col space-y-6 text-foreground">
       {/* Control Console */}
-      <div className="bg-[#1A1A1A] border border-white/10 rounded-2xl p-5 sm:p-6 shadow-2xl backdrop-blur-md">
+      <div className="neu-card p-4 sm:p-6 border border-white/40 dark:border-white/5">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           {/* Algorithm Pickers */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1">
             {/* Algorithm A Selection */}
-            <div className="bg-[#121212] border border-cyan-500/30 rounded-xl p-3">
-              <label className="text-xs uppercase tracking-wider text-cyan-400 font-semibold flex items-center gap-1.5 mb-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block animate-pulse" />
-                Algorithm A (Blue Racer)
+            <div className="neu-inset rounded-2xl p-3.5">
+              <label
+                className="text-xs uppercase tracking-wider font-bold flex items-center gap-1.5 mb-2"
+                style={{ color: accentInfo.hex }}
+              >
+                <span
+                  className="w-2.5 h-2.5 rounded-full inline-block animate-pulse"
+                  style={{ backgroundColor: accentInfo.hex }}
+                />
+                Algorithm A ({accentInfo.name} Racer)
               </label>
               <select
                 id="algo-a-select"
@@ -431,10 +480,10 @@ export default function SortingRace() {
                   setAlgoA(e.target.value as SortingAlgorithmId);
                   initArray();
                 }}
-                className="w-full bg-[#1F1F1F] text-white border border-white/10 rounded-lg px-3 py-2 text-sm font-medium focus:outline-none focus:border-cyan-500 disabled:opacity-60 cursor-pointer"
+                className="w-full neu-flat text-foreground border border-black/5 dark:border-white/10 rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none disabled:opacity-60 cursor-pointer transition-all"
               >
                 {Object.values(SORTING_ALGORITHMS).map((alg) => (
-                  <option key={alg.id} value={alg.id}>
+                  <option key={alg.id} value={alg.id} className="bg-background text-foreground">
                     {alg.name} — {alg.avgTime}
                   </option>
                 ))}
@@ -442,10 +491,16 @@ export default function SortingRace() {
             </div>
 
             {/* Algorithm B Selection */}
-            <div className="bg-[#121212] border border-red-500/30 rounded-xl p-3">
-              <label className="text-xs uppercase tracking-wider text-red-400 font-semibold flex items-center gap-1.5 mb-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-400 inline-block animate-pulse" />
-                Algorithm B (Red Racer)
+            <div className="neu-inset rounded-2xl p-3.5">
+              <label
+                className="text-xs uppercase tracking-wider font-bold flex items-center gap-1.5 mb-2"
+                style={{ color: nextAccent.info.hex }}
+              >
+                <span
+                  className="w-2.5 h-2.5 rounded-full inline-block animate-pulse"
+                  style={{ backgroundColor: nextAccent.info.hex }}
+                />
+                Algorithm B ({nextAccent.info.name} Racer)
               </label>
               <select
                 id="algo-b-select"
@@ -455,10 +510,10 @@ export default function SortingRace() {
                   setAlgoB(e.target.value as SortingAlgorithmId);
                   initArray();
                 }}
-                className="w-full bg-[#1F1F1F] text-white border border-white/10 rounded-lg px-3 py-2 text-sm font-medium focus:outline-none focus:border-red-500 disabled:opacity-60 cursor-pointer"
+                className="w-full neu-flat text-foreground border border-black/5 dark:border-white/10 rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none disabled:opacity-60 cursor-pointer transition-all"
               >
                 {Object.values(SORTING_ALGORITHMS).map((alg) => (
-                  <option key={alg.id} value={alg.id}>
+                  <option key={alg.id} value={alg.id} className="bg-background text-foreground">
                     {alg.name} — {alg.avgTime}
                   </option>
                 ))}
@@ -469,83 +524,102 @@ export default function SortingRace() {
           {/* Action Buttons */}
           <div className="flex flex-wrap items-center gap-2.5">
             {!isRacing || isPaused ? (
-              <button
+              <motion.button
                 id="start-race-btn"
+                type="button"
                 onClick={startRace}
-                className="flex items-center gap-2 bg-[#E62B1E] hover:bg-[#C6261A] text-white font-bold py-2.5 px-5 rounded-xl transition shadow-lg shadow-red-900/30 active:scale-95"
+                whileHover={{ scale: 1.04 }}
+                whileTap={{ scale: 0.95 }}
+                transition={snappyFluidSpring}
+                className="flex items-center gap-2 neu-button-accent font-bold py-2.5 px-5 rounded-2xl transition shadow-md"
               >
                 <Play className="w-4 h-4 fill-white" />
                 {isPaused ? "Resume Race" : "Start Race 🏁"}
-              </button>
+              </motion.button>
             ) : (
-              <button
+              <motion.button
                 id="pause-race-btn"
+                type="button"
                 onClick={pauseRace}
-                className="flex items-center gap-2 bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 px-5 rounded-xl transition shadow-lg shadow-amber-900/30 active:scale-95"
+                whileHover={{ scale: 1.04 }}
+                whileTap={{ scale: 0.95 }}
+                transition={snappyFluidSpring}
+                className="flex items-center gap-2 neu-button text-amber-500 font-bold py-2.5 px-5 rounded-2xl transition shadow-md"
               >
                 <Pause className="w-4 h-4" />
                 Pause
-              </button>
+              </motion.button>
             )}
 
-            <button
+            <motion.button
               id="step-race-btn"
+              type="button"
               disabled={isRacing && !isPaused}
               onClick={stepForward}
+              whileHover={{ scale: 1.04 }}
+              whileTap={{ scale: 0.95 }}
               title="Step forward 1 tick"
-              className="flex items-center gap-1.5 bg-[#1F1F1F] hover:bg-[#2A2A2A] text-white border border-white/10 py-2.5 px-3.5 rounded-xl transition disabled:opacity-40"
+              className="flex items-center gap-1.5 neu-button text-foreground py-2.5 px-3.5 rounded-2xl transition disabled:opacity-40 font-semibold"
             >
               <StepForward className="w-4 h-4" />
               Step
-            </button>
+            </motion.button>
 
-            <button
+            <motion.button
               id="reset-race-btn"
+              type="button"
               onClick={resetRace}
+              whileHover={{ scale: 1.04 }}
+              whileTap={{ scale: 0.95 }}
               title="Reset Dataset"
-              className="flex items-center gap-1.5 bg-[#1F1F1F] hover:bg-[#2A2A2A] text-white border border-white/10 py-2.5 px-3.5 rounded-xl transition"
+              className="flex items-center gap-1.5 neu-button text-foreground py-2.5 px-3.5 rounded-2xl transition font-semibold"
             >
               <RotateCcw className="w-4 h-4" />
               Reset
-            </button>
+            </motion.button>
 
-            <button
+            <motion.button
               id="sound-toggle-btn"
-              onClick={() => setSoundEnabled(!soundEnabled)}
+              type="button"
+              onClick={handleToggleSound}
+              whileHover={{ scale: 1.04 }}
+              whileTap={{ scale: 0.95 }}
               title={soundEnabled ? "Mute audio tones" : "Enable sonification tones"}
-              className={`flex items-center gap-1.5 border py-2.5 px-3.5 rounded-xl transition ${
+              className={`flex items-center gap-1.5 py-2.5 px-3.5 rounded-2xl transition font-semibold ${
                 soundEnabled
-                  ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-400"
-                  : "bg-[#1F1F1F] border-white/10 text-neutral-400 hover:text-white"
+                  ? "neu-inset text-emerald-500 font-bold"
+                  : "neu-button text-muted-foreground hover:text-foreground"
               }`}
             >
               {soundEnabled ? (
-                <Volume2 className="w-4 h-4" />
+                <Volume2 className="w-4 h-4 text-emerald-500" />
               ) : (
                 <VolumeX className="w-4 h-4" />
               )}
-            </button>
+            </motion.button>
           </div>
         </div>
 
         {/* Dataset Generator & Settings Bar */}
-        <div className="mt-5 pt-5 border-t border-white/10 grid grid-cols-1 md:grid-cols-3 gap-4 items-center text-sm">
+        <div className="mt-5 pt-5 border-t border-black/5 dark:border-white/5 grid grid-cols-1 md:grid-cols-3 gap-4 items-center text-sm">
           {/* Dataset Presets */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs text-neutral-400 font-medium">Dataset:</span>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-xs text-muted-foreground font-semibold">Dataset:</span>
             {(["random", "nearlySorted", "reversed", "duplicates"] as const).map(
               (type) => (
-                <button
+                <motion.button
                   key={type}
+                  type="button"
                   disabled={isRacing}
+                  whileTap={{ scale: 0.96 }}
                   onClick={() => {
                     setDatasetType(type);
                     initArray(generateDataset(arraySize, type));
                   }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold capitalize transition ${
+                  className={`px-3 py-1 rounded-xl text-xs font-semibold capitalize transition ${
                     datasetType === type
-                      ? "bg-white/15 text-white border border-white/30"
-                      : "text-neutral-400 hover:text-white hover:bg-white/5"
+                      ? "neu-inset text-foreground font-bold"
+                      : "neu-flat hover:neu-convex text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   {type === "nearlySorted"
@@ -553,22 +627,24 @@ export default function SortingRace() {
                     : type === "reversed"
                     ? "Reversed"
                     : type}
-                </button>
+                </motion.button>
               )
             )}
             <button
+              type="button"
               disabled={isRacing}
               onClick={() => setShowCustomInput(!showCustomInput)}
-              className="text-xs text-cyan-400 hover:underline px-1 font-medium"
+              className="text-xs hover:underline px-1 font-bold"
+              style={{ color: accentInfo.hex }}
             >
               Custom...
             </button>
           </div>
 
           {/* Size Slider */}
-          <div className="flex items-center gap-3">
-            <label className="text-xs text-neutral-400 whitespace-nowrap">
-              Size: <span className="text-white font-bold">{arraySize}</span>
+          <div className="flex items-center gap-3 neu-inset px-3 py-2 rounded-2xl">
+            <label className="text-xs text-muted-foreground whitespace-nowrap font-medium">
+              Size: <span className="text-foreground font-bold font-mono">{arraySize}</span>
             </label>
             <input
               id="size-slider"
@@ -583,15 +659,16 @@ export default function SortingRace() {
                 setArraySize(s);
                 initArray(generateDataset(s, datasetType));
               }}
-              className="w-full accent-[#E62B1E] cursor-pointer"
+              className="w-full cursor-pointer accent-current"
+              style={{ accentColor: accentInfo.hex }}
             />
           </div>
 
           {/* Speed Slider */}
-          <div className="flex items-center gap-3">
-            <label className="text-xs text-neutral-400 whitespace-nowrap flex items-center gap-1">
-              <Zap className="w-3.5 h-3.5 text-amber-400" />
-              Delay: <span className="text-white font-bold">{speedMs}ms</span>
+          <div className="flex items-center gap-3 neu-inset px-3 py-2 rounded-2xl">
+            <label className="text-xs text-muted-foreground whitespace-nowrap flex items-center gap-1 font-medium">
+              <Zap className="w-3.5 h-3.5 text-amber-500" />
+              Delay: <span className="text-foreground font-bold font-mono">{speedMs}ms</span>
             </label>
             <input
               id="speed-slider"
@@ -601,7 +678,7 @@ export default function SortingRace() {
               step="5"
               value={speedMs}
               onChange={(e) => setSpeedMs(parseInt(e.target.value, 10))}
-              className="w-full accent-amber-500 cursor-pointer"
+              className="w-full cursor-pointer accent-amber-500"
             />
           </div>
         </div>
@@ -610,18 +687,18 @@ export default function SortingRace() {
         {showCustomInput && (
           <form
             onSubmit={handleCustomInputSubmit}
-            className="mt-4 p-3 bg-[#121212] border border-cyan-500/40 rounded-xl flex items-center gap-3"
+            className="mt-4 p-3 neu-inset rounded-2xl flex flex-wrap items-center gap-3"
           >
             <input
               type="text"
               placeholder="e.g. 45, 12, 89, 23, 7, 56, 34, 99"
               value={customInput}
               onChange={(e) => setCustomInput(e.target.value)}
-              className="flex-1 bg-[#1F1F1F] text-white border border-white/10 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-cyan-500"
+              className="flex-1 min-w-[200px] neu-flat text-foreground border border-black/5 dark:border-white/10 rounded-xl px-3 py-1.5 text-xs focus:outline-none"
             />
             <button
               type="submit"
-              className="bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition"
+              className="neu-button-accent text-white text-xs font-bold px-3 py-1.5 rounded-xl transition"
             >
               Load Array
             </button>
@@ -633,33 +710,50 @@ export default function SortingRace() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* HUD - Side A */}
         <div
-          className={`relative rounded-2xl p-5 border transition-all duration-300 ${
+          className={`relative rounded-3xl p-5 transition-all duration-300 border border-white/40 dark:border-white/5 ${
             winner === "A"
-              ? "bg-gradient-to-b from-cyan-950/40 to-[#1A1A1A] border-cyan-400 shadow-xl shadow-cyan-950/40"
-              : "bg-[#1A1A1A] border-white/10"
+              ? "neu-card-elevated ring-2"
+              : "neu-card"
           }`}
+          style={{ borderColor: winner === "A" ? accentInfo.hex : undefined }}
         >
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full bg-cyan-400" />
-              <h3 className="text-xl font-bold text-white">
+              <span
+                className="w-3.5 h-3.5 rounded-full shadow-md"
+                style={{ backgroundColor: accentInfo.hex }}
+              />
+              <h3 className="text-xl font-bold text-foreground">
                 {SORTING_ALGORITHMS[algoA].name}
               </h3>
             </div>
             {winner === "A" ? (
-              <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider bg-cyan-500 text-black px-3 py-1 rounded-full shadow-lg shadow-cyan-500/30 animate-bounce">
-                <Trophy className="w-3.5 h-3.5 fill-black" /> Winner 🏆
+              <span
+                className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full shadow-lg animate-bounce"
+                style={{
+                  backgroundColor: accentInfo.hex,
+                  color: accentInfo.hex === "#FFFFFF" ? "#12141A" : "#FFFFFF",
+                }}
+              >
+                <Trophy
+                  className="w-3.5 h-3.5"
+                  style={{ fill: accentInfo.hex === "#FFFFFF" ? "#12141A" : "#FFFFFF" }}
+                />{" "}
+                Winner 🏆
               </span>
             ) : metricsA.status === "finished" ? (
-              <span className="text-xs font-bold text-neutral-400 bg-white/10 px-2.5 py-1 rounded-full">
+              <span className="text-xs font-bold text-muted-foreground neu-inset px-3 py-1 rounded-full">
                 Finished
               </span>
             ) : metricsA.status === "running" ? (
-              <span className="text-xs font-bold text-cyan-400 bg-cyan-950/60 border border-cyan-500/30 px-2.5 py-1 rounded-full animate-pulse">
+              <span
+                className="text-xs font-bold neu-inset px-3 py-1 rounded-full animate-pulse"
+                style={{ color: accentInfo.hex }}
+              >
                 Running...
               </span>
             ) : (
-              <span className="text-xs font-semibold text-neutral-500 bg-white/5 px-2.5 py-1 rounded-full">
+              <span className="text-xs font-semibold text-muted-foreground neu-flat-sm px-3 py-1 rounded-full">
                 Ready
               </span>
             )}
@@ -667,48 +761,51 @@ export default function SortingRace() {
 
           {/* Big-O Badges */}
           <div className="flex flex-wrap gap-2 text-xs mb-4">
-            <span className="bg-white/5 border border-white/10 text-neutral-300 px-2 py-0.5 rounded">
+            <span className="neu-inset-sm text-foreground px-2.5 py-1 rounded-lg font-mono">
               Avg: <strong>{SORTING_ALGORITHMS[algoA].avgTime}</strong>
             </span>
-            <span className="bg-white/5 border border-white/10 text-neutral-300 px-2 py-0.5 rounded">
+            <span className="neu-inset-sm text-foreground px-2.5 py-1 rounded-lg font-mono">
               Worst: <strong>{SORTING_ALGORITHMS[algoA].worstTime}</strong>
             </span>
-            <span className="bg-white/5 border border-white/10 text-neutral-300 px-2 py-0.5 rounded">
+            <span className="neu-inset-sm text-foreground px-2.5 py-1 rounded-lg font-mono">
               Space: <strong>{SORTING_ALGORITHMS[algoA].spaceComplexity}</strong>
             </span>
           </div>
 
           {/* Real-Time Metrics Counters */}
-          <div className="grid grid-cols-4 gap-2 text-center">
-            <div className="bg-[#121212] p-2.5 rounded-xl border border-white/5">
-              <span className="text-[10px] uppercase tracking-wider text-neutral-400 block mb-0.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            <div className="neu-inset p-2.5 rounded-2xl">
+              <span className="text-[10px] uppercase tracking-wider text-muted-foreground block mb-0.5 font-bold">
                 Comparisons
               </span>
-              <span className="text-lg font-black text-cyan-400">
+              <span
+                className="text-lg font-black font-mono"
+                style={{ color: accentInfo.hex }}
+              >
                 {metricsA.comparisons}
               </span>
             </div>
-            <div className="bg-[#121212] p-2.5 rounded-xl border border-white/5">
-              <span className="text-[10px] uppercase tracking-wider text-neutral-400 block mb-0.5">
+            <div className="neu-inset p-2.5 rounded-2xl">
+              <span className="text-[10px] uppercase tracking-wider text-muted-foreground block mb-0.5 font-bold">
                 Swaps / Writes
               </span>
-              <span className="text-lg font-black text-white">
+              <span className="text-lg font-black text-foreground font-mono">
                 {metricsA.operations}
               </span>
             </div>
-            <div className="bg-[#121212] p-2.5 rounded-xl border border-white/5">
-              <span className="text-[10px] uppercase tracking-wider text-neutral-400 block mb-0.5 flex items-center justify-center gap-1">
+            <div className="neu-inset p-2.5 rounded-2xl">
+              <span className="text-[10px] uppercase tracking-wider text-muted-foreground block mb-0.5 flex items-center justify-center gap-1 font-bold">
                 <Clock className="w-2.5 h-2.5" /> Time
               </span>
-              <span className="text-lg font-black text-amber-400">
+              <span className="text-lg font-black text-amber-500 font-mono">
                 {metricsA.executionTimeMs}ms
               </span>
             </div>
-            <div className="bg-[#121212] p-2.5 rounded-xl border border-white/5">
-              <span className="text-[10px] uppercase tracking-wider text-neutral-400 block mb-0.5 flex items-center justify-center gap-1">
-                <Layers className="w-2.5 h-2.5" /> Aux Memory
+            <div className="neu-inset p-2.5 rounded-2xl">
+              <span className="text-[10px] uppercase tracking-wider text-muted-foreground block mb-0.5 flex items-center justify-center gap-1 font-bold">
+                <Layers className="w-2.5 h-2.5" /> Space
               </span>
-              <span className="text-xs font-semibold text-emerald-400 truncate block">
+              <span className="text-xs font-bold text-emerald-500 truncate block mt-1 font-mono">
                 {metricsA.auxMemory}
               </span>
             </div>
@@ -717,33 +814,50 @@ export default function SortingRace() {
 
         {/* HUD - Side B */}
         <div
-          className={`relative rounded-2xl p-5 border transition-all duration-300 ${
+          className={`relative rounded-3xl p-5 transition-all duration-300 border border-white/40 dark:border-white/5 ${
             winner === "B"
-              ? "bg-gradient-to-b from-red-950/40 to-[#1A1A1A] border-red-400 shadow-xl shadow-red-950/40"
-              : "bg-[#1A1A1A] border-white/10"
+              ? "neu-card-elevated ring-2"
+              : "neu-card"
           }`}
+          style={{ borderColor: winner === "B" ? nextAccent.info.hex : undefined }}
         >
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full bg-red-400" />
-              <h3 className="text-xl font-bold text-white">
+              <span
+                className="w-3.5 h-3.5 rounded-full shadow-md"
+                style={{ backgroundColor: nextAccent.info.hex }}
+              />
+              <h3 className="text-xl font-bold text-foreground">
                 {SORTING_ALGORITHMS[algoB].name}
               </h3>
             </div>
             {winner === "B" ? (
-              <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider bg-red-500 text-white px-3 py-1 rounded-full shadow-lg shadow-red-500/30 animate-bounce">
-                <Trophy className="w-3.5 h-3.5 fill-white" /> Winner 🏆
+              <span
+                className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full shadow-lg animate-bounce"
+                style={{
+                  backgroundColor: nextAccent.info.hex,
+                  color: nextAccent.info.hex === "#FFFFFF" ? "#12141A" : "#FFFFFF",
+                }}
+              >
+                <Trophy
+                  className="w-3.5 h-3.5"
+                  style={{ fill: nextAccent.info.hex === "#FFFFFF" ? "#12141A" : "#FFFFFF" }}
+                />{" "}
+                Winner 🏆
               </span>
             ) : metricsB.status === "finished" ? (
-              <span className="text-xs font-bold text-neutral-400 bg-white/10 px-2.5 py-1 rounded-full">
+              <span className="text-xs font-bold text-muted-foreground neu-inset px-3 py-1 rounded-full">
                 Finished
               </span>
             ) : metricsB.status === "running" ? (
-              <span className="text-xs font-bold text-red-400 bg-red-950/60 border border-red-500/30 px-2.5 py-1 rounded-full animate-pulse">
+              <span
+                className="text-xs font-bold neu-inset px-3 py-1 rounded-full animate-pulse"
+                style={{ color: nextAccent.info.hex }}
+              >
                 Running...
               </span>
             ) : (
-              <span className="text-xs font-semibold text-neutral-500 bg-white/5 px-2.5 py-1 rounded-full">
+              <span className="text-xs font-semibold text-muted-foreground neu-flat-sm px-3 py-1 rounded-full">
                 Ready
               </span>
             )}
@@ -751,48 +865,51 @@ export default function SortingRace() {
 
           {/* Big-O Badges */}
           <div className="flex flex-wrap gap-2 text-xs mb-4">
-            <span className="bg-white/5 border border-white/10 text-neutral-300 px-2 py-0.5 rounded">
+            <span className="neu-inset-sm text-foreground px-2.5 py-1 rounded-lg font-mono">
               Avg: <strong>{SORTING_ALGORITHMS[algoB].avgTime}</strong>
             </span>
-            <span className="bg-white/5 border border-white/10 text-neutral-300 px-2 py-0.5 rounded">
+            <span className="neu-inset-sm text-foreground px-2.5 py-1 rounded-lg font-mono">
               Worst: <strong>{SORTING_ALGORITHMS[algoB].worstTime}</strong>
             </span>
-            <span className="bg-white/5 border border-white/10 text-neutral-300 px-2 py-0.5 rounded">
+            <span className="neu-inset-sm text-foreground px-2.5 py-1 rounded-lg font-mono">
               Space: <strong>{SORTING_ALGORITHMS[algoB].spaceComplexity}</strong>
             </span>
           </div>
 
           {/* Real-Time Metrics Counters */}
-          <div className="grid grid-cols-4 gap-2 text-center">
-            <div className="bg-[#121212] p-2.5 rounded-xl border border-white/5">
-              <span className="text-[10px] uppercase tracking-wider text-neutral-400 block mb-0.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            <div className="neu-inset p-2.5 rounded-2xl">
+              <span className="text-[10px] uppercase tracking-wider text-muted-foreground block mb-0.5 font-bold">
                 Comparisons
               </span>
-              <span className="text-lg font-black text-red-400">
+              <span
+                className="text-lg font-black font-mono"
+                style={{ color: nextAccent.info.hex }}
+              >
                 {metricsB.comparisons}
               </span>
             </div>
-            <div className="bg-[#121212] p-2.5 rounded-xl border border-white/5">
-              <span className="text-[10px] uppercase tracking-wider text-neutral-400 block mb-0.5">
+            <div className="neu-inset p-2.5 rounded-2xl">
+              <span className="text-[10px] uppercase tracking-wider text-muted-foreground block mb-0.5 font-bold">
                 Swaps / Writes
               </span>
-              <span className="text-lg font-black text-white">
+              <span className="text-lg font-black text-foreground font-mono">
                 {metricsB.operations}
               </span>
             </div>
-            <div className="bg-[#121212] p-2.5 rounded-xl border border-white/5">
-              <span className="text-[10px] uppercase tracking-wider text-neutral-400 block mb-0.5 flex items-center justify-center gap-1">
+            <div className="neu-inset p-2.5 rounded-2xl">
+              <span className="text-[10px] uppercase tracking-wider text-muted-foreground block mb-0.5 flex items-center justify-center gap-1 font-bold">
                 <Clock className="w-2.5 h-2.5" /> Time
               </span>
-              <span className="text-lg font-black text-amber-400">
+              <span className="text-lg font-black text-amber-500 font-mono">
                 {metricsB.executionTimeMs}ms
               </span>
             </div>
-            <div className="bg-[#121212] p-2.5 rounded-xl border border-white/5">
-              <span className="text-[10px] uppercase tracking-wider text-neutral-400 block mb-0.5 flex items-center justify-center gap-1">
-                <Layers className="w-2.5 h-2.5" /> Aux Memory
+            <div className="neu-inset p-2.5 rounded-2xl">
+              <span className="text-[10px] uppercase tracking-wider text-muted-foreground block mb-0.5 flex items-center justify-center gap-1 font-bold">
+                <Layers className="w-2.5 h-2.5" /> Space
               </span>
-              <span className="text-xs font-semibold text-emerald-400 truncate block">
+              <span className="text-xs font-bold text-emerald-500 truncate block mt-1 font-mono">
                 {metricsB.auxMemory}
               </span>
             </div>
@@ -800,10 +917,10 @@ export default function SortingRace() {
         </div>
       </div>
 
-      {/* Dual Visualizer Split Canvas */}
+      {/* Dual Visualizer Split Canvas with Fluid Squish Physics */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Canvas A */}
-        <div className="bg-[#141414] border border-cyan-500/20 rounded-2xl p-4 sm:p-6 shadow-inner flex flex-col justify-end min-h-[340px]">
+        <div className="neu-inset rounded-3xl p-3 sm:p-6 shadow-inner flex flex-col justify-end min-h-[340px] overflow-x-auto">
           <div className="flex items-end justify-center gap-1 sm:gap-1.5 h-64 w-full">
             {arrayA.map((val, idx) => {
               const heightPct = Math.max(8, (val / maxVal) * 100);
@@ -811,23 +928,24 @@ export default function SortingRace() {
               const isSwap = swappingA.includes(idx);
               const isSorted = sortedA.has(idx);
 
-              let barBg = "bg-neutral-600";
-              if (isSwap) barBg = "bg-red-500 shadow-lg shadow-red-500/50 scale-105";
-              else if (isComp) barBg = "bg-amber-400 shadow-lg shadow-amber-400/50 scale-105";
-              else if (isSorted) barBg = "bg-emerald-500";
-              else barBg = "bg-cyan-500/80";
+              const barColor = getBarColor(accentInfo.hex, isComp, isSwap, isSorted);
 
               return (
                 <div
                   key={idx}
                   className="flex-1 flex flex-col items-center justify-end h-full group relative"
                 >
-                  <div
-                    style={{ height: `${heightPct}%` }}
-                    className={`w-full rounded-t-sm transition-all duration-75 ${barBg}`}
+                  <motion.div
+                    layout
+                    style={{
+                      height: `${heightPct}%`,
+                      backgroundColor: barColor,
+                    }}
+                    animate={fluidBarAnimation(isComp || isSwap, isSorted)}
+                    className="w-full rounded-t-lg neu-flat transition-colors duration-150"
                   />
                   {arraySize <= 25 && (
-                    <span className="text-[9px] text-neutral-400 mt-1 select-none font-mono">
+                    <span className="text-[9px] text-muted-foreground mt-1 select-none font-mono font-bold">
                       {val}
                     </span>
                   )}
@@ -835,14 +953,20 @@ export default function SortingRace() {
               );
             })}
           </div>
-          <div className="mt-3 flex items-center justify-between text-xs text-neutral-400 border-t border-white/5 pt-2">
-            <span>Racer A: {SORTING_ALGORITHMS[algoA].name}</span>
-            <span className="flex items-center gap-3">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground border-t border-black/5 dark:border-white/5 pt-2.5 font-mono">
+            <span className="font-bold text-foreground flex items-center gap-2">
+              <span
+                className="w-2.5 h-2.5 rounded-full shadow-sm"
+                style={{ backgroundColor: accentInfo.hex }}
+              />
+              Racer A: {SORTING_ALGORITHMS[algoA].name}
+            </span>
+            <span className="flex flex-wrap items-center gap-2 sm:gap-3">
               <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded bg-amber-400" /> Comparing
+                <span className="w-2 h-2 rounded bg-amber-400" /> Comp
               </span>
               <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded bg-red-500" /> Swap
+                <span className="w-2 h-2 rounded bg-rose-500" /> Swap
               </span>
               <span className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded bg-emerald-500" /> Sorted
@@ -852,7 +976,7 @@ export default function SortingRace() {
         </div>
 
         {/* Canvas B */}
-        <div className="bg-[#141414] border border-red-500/20 rounded-2xl p-4 sm:p-6 shadow-inner flex flex-col justify-end min-h-[340px]">
+        <div className="neu-inset rounded-3xl p-3 sm:p-6 shadow-inner flex flex-col justify-end min-h-[340px] overflow-x-auto">
           <div className="flex items-end justify-center gap-1 sm:gap-1.5 h-64 w-full">
             {arrayB.map((val, idx) => {
               const heightPct = Math.max(8, (val / maxVal) * 100);
@@ -860,23 +984,24 @@ export default function SortingRace() {
               const isSwap = swappingB.includes(idx);
               const isSorted = sortedB.has(idx);
 
-              let barBg = "bg-neutral-600";
-              if (isSwap) barBg = "bg-amber-400 shadow-lg shadow-amber-400/50 scale-105";
-              else if (isComp) barBg = "bg-cyan-400 shadow-lg shadow-cyan-400/50 scale-105";
-              else if (isSorted) barBg = "bg-emerald-500";
-              else barBg = "bg-[#E62B1E]/80";
+              const barColor = getBarColor(nextAccent.info.hex, isComp, isSwap, isSorted);
 
               return (
                 <div
                   key={idx}
                   className="flex-1 flex flex-col items-center justify-end h-full group relative"
                 >
-                  <div
-                    style={{ height: `${heightPct}%` }}
-                    className={`w-full rounded-t-sm transition-all duration-75 ${barBg}`}
+                  <motion.div
+                    layout
+                    style={{
+                      height: `${heightPct}%`,
+                      backgroundColor: barColor,
+                    }}
+                    animate={fluidBarAnimation(isComp || isSwap, isSorted)}
+                    className="w-full rounded-t-lg neu-flat transition-colors duration-150"
                   />
                   {arraySize <= 25 && (
-                    <span className="text-[9px] text-neutral-400 mt-1 select-none font-mono">
+                    <span className="text-[9px] text-muted-foreground mt-1 select-none font-mono font-bold">
                       {val}
                     </span>
                   )}
@@ -884,14 +1009,20 @@ export default function SortingRace() {
               );
             })}
           </div>
-          <div className="mt-3 flex items-center justify-between text-xs text-neutral-400 border-t border-white/5 pt-2">
-            <span>Racer B: {SORTING_ALGORITHMS[algoB].name}</span>
-            <span className="flex items-center gap-3">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground border-t border-black/5 dark:border-white/5 pt-2.5 font-mono">
+            <span className="font-bold text-foreground flex items-center gap-2">
+              <span
+                className="w-2.5 h-2.5 rounded-full shadow-sm"
+                style={{ backgroundColor: nextAccent.info.hex }}
+              />
+              Racer B: {SORTING_ALGORITHMS[algoB].name}
+            </span>
+            <span className="flex flex-wrap items-center gap-2 sm:gap-3">
               <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded bg-cyan-400" /> Comparing
+                <span className="w-2 h-2 rounded bg-amber-400" /> Comp
               </span>
               <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded bg-amber-400" /> Swap
+                <span className="w-2 h-2 rounded bg-rose-500" /> Swap
               </span>
               <span className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded bg-emerald-500" /> Sorted
@@ -901,25 +1032,22 @@ export default function SortingRace() {
         </div>
       </div>
 
-      {/* Winner Spotlight & Analytical Breakdown Card */}
+      {/* Winner Spotlight Card */}
       <AnimatePresence>
         {winner && (
           <motion.div
             initial={{ opacity: 0, y: 20, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10 }}
-            className="bg-gradient-to-r from-neutral-900 via-[#1A1A1A] to-neutral-900 border border-amber-500/40 rounded-2xl p-6 shadow-2xl relative overflow-hidden"
+            transition={fluidSpring}
+            className="neu-card p-6 sm:p-8 relative overflow-hidden border border-white/40 dark:border-white/5"
           >
-            <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
-              <Trophy className="w-48 h-48 text-amber-400" />
-            </div>
-
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div>
-                <span className="text-xs uppercase tracking-wider text-amber-400 font-bold flex items-center gap-1.5 mb-1">
-                  <Sparkles className="w-4 h-4 text-amber-400" /> Race Completed
+                <span className="text-xs uppercase tracking-wider font-extrabold flex items-center gap-1.5 mb-1.5 text-amber-500">
+                  <Sparkles className="w-4 h-4 text-amber-500" /> Race Finished
                 </span>
-                <h4 className="text-2xl sm:text-3xl font-black text-white">
+                <h4 className="text-2xl sm:text-3xl font-black text-foreground">
                   {winner === "Tie"
                     ? "It's a dead heat! Both algorithms finished simultaneously."
                     : `${
@@ -928,7 +1056,7 @@ export default function SortingRace() {
                           : SORTING_ALGORITHMS[algoB].name
                       } crossed the finish line first! 🏆`}
                 </h4>
-                <p className="text-sm text-neutral-300 mt-2 max-w-2xl leading-relaxed">
+                <p className="text-sm text-muted-foreground mt-2 max-w-2xl leading-relaxed">
                   {winner === "A"
                     ? `${SORTING_ALGORITHMS[algoA].name} completed in ${metricsA.executionTimeMs}ms with ${metricsA.comparisons} comparisons, outperforming ${SORTING_ALGORITHMS[algoB].name} (${metricsB.executionTimeMs}ms, ${metricsB.comparisons} comparisons).`
                     : winner === "B"
@@ -938,21 +1066,21 @@ export default function SortingRace() {
               </div>
 
               {/* Quick Efficiency Metric Delta */}
-              <div className="flex items-center gap-3 bg-black/40 border border-white/10 rounded-xl p-4">
+              <div className="flex items-center gap-4 neu-inset p-4 rounded-2xl">
                 <div className="text-right">
-                  <span className="text-[11px] text-neutral-400 block">
-                    Operations Saved
+                  <span className="text-[11px] text-muted-foreground block font-semibold">
+                    Ops Saved
                   </span>
-                  <span className="text-xl font-black text-emerald-400">
+                  <span className="text-xl font-black text-emerald-500 font-mono">
                     {Math.abs(metricsA.comparisons - metricsB.comparisons)}
                   </span>
                 </div>
-                <div className="h-8 w-px bg-white/10" />
+                <div className="h-8 w-px bg-border" />
                 <div>
-                  <span className="text-[11px] text-neutral-400 block">
-                    Speed Delta
+                  <span className="text-[11px] text-muted-foreground block font-semibold">
+                    Time Delta
                   </span>
-                  <span className="text-xl font-black text-amber-400">
+                  <span className="text-xl font-black text-amber-500 font-mono">
                     {Math.abs(metricsA.executionTimeMs - metricsB.executionTimeMs)}ms
                   </span>
                 </div>

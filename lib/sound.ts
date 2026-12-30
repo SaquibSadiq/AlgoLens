@@ -3,7 +3,8 @@ class AudioSynthesizer {
   public enabled: boolean = false;
 
   public init() {
-    if (!this.ctx && typeof window !== 'undefined') {
+    if (typeof window === 'undefined') return;
+    if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -13,6 +14,30 @@ class AudioSynthesizer {
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
+    }
+  }
+
+  public setEnabled(value: boolean) {
+    this.enabled = value;
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('algolens-sound-enabled', String(value));
+      } catch {
+        // Safe fallback for restricted storage environments
+      }
+    }
+  }
+
+  public loadSettings() {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('algolens-sound-enabled');
+        if (saved !== null) {
+          this.enabled = saved === 'true';
+        }
+      } catch {
+        // Safe fallback
+      }
     }
   }
 
