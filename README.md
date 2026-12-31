@@ -125,9 +125,16 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ## Author & Maintainer
 
-- **Mohammed Saquib Sadiq** — Project Creator & Lead Maintainer
+- **Mohammed Saquib Sadiq** ([@SaquibSadiq](https://github.com/SaquibSadiq)) — Project Creator & Lead Maintainer
 - Repository: [github.com/SaquibSadiq/AlgoLens](https://github.com/SaquibSadiq/AlgoLens)
+
+## Contributors
+
+- **Mohammed Saquib Sadiq** — [@SaquibSadiq](https://github.com/SaquibSadiq)
+- **Rohin Nandan** — [@rohinnandan30n](https://github.com/rohinnandan30n)
+- **Navneet Sugara** — [@Navneet-017](https://github.com/Navneet-017)
+- **Mohammad Moiz Salwati** — [@moiz-on-git](https://github.com/moiz-on-git)
 
 ## License
 
-Distributed under the **MIT License**.
+Distributed under the [**MIT License**](./LICENSE).
